@@ -1,0 +1,12 @@
+{
+  "name": "MoneyFlow - Personal Money Tracker",
+  "short_name": "MoneyFlow",
+  "description": "Offline-first personal money tracker",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1119",
+  "theme_color": "#101a27",
+  "icons": [{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
