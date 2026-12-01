@@ -1,5 +1,37 @@
 # MoneyFlow
 
-Offline-first personal finance tracker PWA.
+Offline-first personal finance tracker (PWA) — টাকার শান্ত হিসাব.
+Bangla / English, dark / light theme, made for Bangladesh (৳, bKash, Nagad, Rocket, Upay).
 
-Open `index.html` or serve the repository with any static web server.
+## Features
+- **Home** — total balance (cash / bank / mobile banking / savings), income vs expense by period, savings rate, alerts, spending donut, recent transactions
+- **Transactions** — income, expense, transfer (with bKash/Nagad charge), edit, duplicate, delete with undo, search, filters, sort. Amount box accepts sums like `120+35`
+- **দেনা-পাওনা ledger** — per person: lent, borrowed, got back, paid back; partial payments, due dates, overdue status, running balance
+- **Accounts** — cash, bank, bKash, Nagad, Rocket, Upay, savings; statement with running balance; fix balance; archive
+- **Budget** — overall + per-category monthly limits, 80% / 100% alerts, last-month comparison
+- **Savings goals**, **recurring transactions** (auto-record or reminder), **calendar**, **reports & insights**, **custom categories**
+- **Settings** — language, theme, Bangla digits, week start, hide balance, PIN lock, JSON backup / restore, CSV export, printable statement (PDF)
+
+Money rules: transfers, loans and balance fixes are never counted as income or expense. Balances are always recalculated from records.
+
+## Run
+Open `index.html`, or serve the folder with any static server (needed for offline / install):
+
+```
+python3 -m http.server 8000
+```
+
+On GitHub: Settings → Pages → deploy from `main` branch.
+
+Data from the old MoneyFlow (v0.1) is imported automatically on the same site, and old backup files can be restored from Settings.
+
+## Code
+| File | What it does |
+|---|---|
+| `i18n.js` | Bangla & English text |
+| `store.js` | Data, saving, all money calculations, old-data import |
+| `ui.js` | Formatting, bottom sheets, toasts, SVG charts, icons |
+| `forms.js` | Add / edit forms |
+| `pages.js` | Every screen |
+| `app.js` | Start-up, routing, buttons, backup, PIN lock |
+| `style.css` | Theme (matches ahshohag67.blogspot.com) |

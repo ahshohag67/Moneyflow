@@ -1,12 +1,14 @@
 {
-  "name": "MoneyFlow - Personal Money Tracker",
+  "name": "MoneyFlow",
   "short_name": "MoneyFlow",
-  "description": "Offline-first personal money tracker",
-  "start_url": "./index.html",
+  "description": "Offline-first personal money tracker — টাকার শান্ত হিসাব",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b1119",
-  "theme_color": "#101a27",
-  "icons": [{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+  "background_color": "#1c1f1b",
+  "theme_color": "#1c1f1b",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
 }
