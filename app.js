@@ -61,6 +61,7 @@ document.addEventListener('click', e => {
     if (tx) tx.type === 'adjust' ? openAdjustDetail(tx) : openTxForm(tx);
     return;
   }
+  if (d.driveSync) { driveSyncTap(); return; }
   if (d.debt) { const de = byId(db.debts, d.debt); if (de) openDebtForm(de); return; }
   if (d.period) { ui.period = d.period; render(); return; }
   if (d.ftype) { ui.filters.type = d.ftype; render(); return; }
@@ -115,8 +116,13 @@ document.addEventListener('click', e => {
     case 'doBackup': downloadBackup(); return;
     case 'doCsv': exportCsv(); return;
     case 'doStatement': printStatement(null); return;
-    case 'doReset': if (confirm(t('reset_confirm'))) { const keep = db.settings; db = freshDb(); db.settings = Object.assign(db.settings, { lang: keep.lang, theme: keep.theme }); afterChange(t('deleted')); location.hash = '#home'; } return;
+    case 'doReset': if (confirm(t('reset_confirm'))) { const keep = db.settings; db = freshDb(); db.settings = Object.assign(db.settings, { lang: keep.lang, theme: keep.theme, googleClientId: keep.googleClientId }); afterChange(t('deleted')); location.hash = '#home'; } return;
     case 'pinBtn': db.settings.pin ? (db.settings.pin = null, afterChange(t('saved'))) : openPinSetup(); return;
+    case 'driveIn': driveConnect(); return;
+    case 'driveNow': driveSyncTap(); return;
+    case 'driveRestore': openDriveBackups(); return;
+    case 'driveOut': if (confirm(t('drive_logout') + '?')) driveDisconnect(); return;
+    case 'saveClientId': db.settings.googleClientId = ($('#clientId').value || '').trim(); afterChange(t('saved')); preloadGis(); return;
     case 'installBtn': window.deferredInstall.prompt(); window.deferredInstall = null; return;
   }
 
@@ -161,17 +167,27 @@ function downloadBackup() {
   render();
 }
 
+/** Put backup data (new or old MoneyFlow format) in place, keeping this phone's Google settings. */
+function applyRestoredData(data) {
+  let next;
+  if (data && data.version === 2 && Array.isArray(data.transactions)) next = JSON.parse(JSON.stringify(data));
+  else if (data && Array.isArray(data.transactions) && Array.isArray(data.accounts)) next = convertOldData(data); // old MoneyFlow backup
+  else throw new Error('format');
+  delete next.app; delete next.exportedAt;
+  const keep = { googleClientId: db.settings.googleClientId, drive: db.settings.drive };
+  replaceDb(next);
+  Object.assign(db.settings, keep);
+  saveDb();
+  setLang(db.settings.lang); applyTheme();
+}
+
 async function restoreBackup(file) {
   try {
     const data = JSON.parse(await file.text());
-    let next;
-    if (data.version === 2 && Array.isArray(data.transactions)) next = data;
-    else if (Array.isArray(data.transactions) && Array.isArray(data.accounts)) next = convertOldData(data); // old MoneyFlow backup
-    else throw new Error('format');
+    if (!data || !Array.isArray(data.transactions)) throw new Error('format');
     if (!confirm(t('restore_confirm'))) return;
-    delete next.app; delete next.exportedAt;
-    replaceDb(next);
-    setLang(db.settings.lang); applyTheme(); render();
+    applyRestoredData(data);
+    render();
     toast(t('restored'));
   } catch (err) {
     toast(t('bad_file'));
@@ -266,6 +282,7 @@ async function start() {
   $('#langBtn').insertAdjacentHTML('afterbegin', ICON.globe);
   $$('.bottom-nav [data-icon]').forEach(el => { el.innerHTML = ICON[el.dataset.icon]; });
   $('#fab').innerHTML = ICON.plus;
+  preloadGis();
   if (db.settings.pin) await showLock();
   const added = runAutoRecurring();
   window.addEventListener('hashchange', () => { closeSheet(true); render(); window.scrollTo(0, 0); });

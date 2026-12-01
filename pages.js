@@ -67,6 +67,11 @@ function statusBadge(status) {
 
 function attentionItems() {
   const items = [];
+  if (drivePending() && !driveTokenValid() && !drive.busy) items.push(`
+    <div class="attn"><span class="bubble">${ICON.upload}</span>
+      <span class="row-main"><b>${t('drive_pending')}</b><small>${esc(driveInfo().email)}</small></span>
+      <span class="attn-actions"><button class="btn tiny primary" data-drive-sync="1">${t('drive_now')}</button></span>
+    </div>`);
   dueRecurring().forEach(r => items.push(`
     <div class="attn"><span class="bubble">${ICON.repeat}</span>
       <span class="row-main"><b>${esc(r.title)}</b><small>${t('due_now')} · ${fmtDate(r.next)} · <span class="amt ${r.type}">${money(r.amount)}</span></small></span>
@@ -84,7 +89,7 @@ function attentionItems() {
   if (b.overall && b.overall.pct >= 80) items.push(`<a class="attn" href="#budget"><span class="bubble">${ICON.pie}</span><span class="row-main"><b>${t('overall_limit')}</b><small>${b.overall.pct >= 100 ? t('budget_over') : t('budget_alert', { p: num(b.overall.pct, 0) })}</small></span></a>`);
   b.items.filter(i => i.pct >= 80 && i.cat).slice(0, 3).forEach(i => items.push(`<a class="attn" href="#budget"><span class="bubble">${i.cat.icon}</span><span class="row-main"><b>${esc(catName(i.cat))}</b><small>${i.pct >= 100 ? t('budget_over') : t('budget_alert', { p: num(i.pct, 0) })} · ${money(i.spent)} / ${money(i.limit)}</small></span></a>`));
   const last = db.settings.lastBackup;
-  if (db.transactions.length > 10 && (!last || Date.now() - last > 30 * 864e5)) items.push(`<a class="attn" href="#settings"><span class="bubble">${ICON.download}</span><span class="row-main"><b>${t('backup_reminder')}</b><small>${t('backup')}</small></span></a>`);
+  if (!driveConnected() && db.transactions.length > 10 && (!last || Date.now() - last > 30 * 864e5)) items.push(`<a class="attn" href="#settings"><span class="bubble">${ICON.download}</span><span class="row-main"><b>${t('backup_reminder')}</b><small>${t('backup')}</small></span></a>`);
   return items;
 }
 
@@ -98,6 +103,7 @@ function renderHome() {
   const cats = spendingByCategory(range);
   const recent = sortedTx(db.transactions).slice(0, 6);
   const attn = attentionItems();
+  const fc = forecastMonthEnd();
   const hide = db.settings.hideBalance;
   const groups = [['cash', g.cash], ['bank', g.bank], ['mobile', g.mobile], ['savings', g.savings]].filter(([k, v]) => v !== 0 || k === 'cash');
 
@@ -117,6 +123,7 @@ function renderHome() {
     <div class="card stat expense"><span class="stat-icon">${ICON.arrowUp}</span><small>${t('expense')}</small><b>${money(tot.expense)}</b></div>
   </section>
   <div class="net-line"><span>${t('net')} <b class="${tot.net < 0 ? 'neg' : 'pos'}">${money(tot.net, { sign: true })}</b></span>${tot.rate !== null ? `<span>${t('savings_rate')} <b>${num(tot.rate, 0)}%</b></span>` : ''}</div>
+  ${fc && fc.left > 0 ? `<section class="card forecast"><span class="bubble">${ICON.leaf}</span><span class="row-main"><small>${t('forecast')}</small><b class="${fc.balance < 0 ? 'neg' : ''}">${money(fc.balance, { hide: true })}</b><small>${t('forecast_sub', { s: money(fc.spend), d: num(fc.left, 0) })}</small></span></section>` : ''}
 
   ${attn.length ? `<section class="block"><div class="block-head"><h2>${t('needs_attention')}</h2></div><div class="card list">${attn.join('')}</div></section>` : ''}
 
@@ -494,6 +501,7 @@ function renderReports() {
   }
   if (cats[0] && tot.expense) insights.push(t('ins_top', { c: (cats[0].cat?.icon || '') + ' ' + catName(cats[0].cat), p: num(Math.round(cats[0].amount / tot.expense * 100), 0) }));
   if (tot.rate !== null) insights.push(tot.rate >= 0 ? t('ins_rate', { p: num(tot.rate, 0) }) : t('ins_negative'));
+  if (mode === 'month') insights.push(...habitInsights(range));
 
   const bal = balancesByAccount();
   return `
@@ -556,6 +564,8 @@ function renderSettings() {
     <label class="set-row switch-row"><span>${ICON.eyeOff}${t('hide_balance')}</span><input type="checkbox" id="hideBal" ${s.hideBalance ? 'checked' : ''}><i></i></label>
     <div class="set-row"><span>${ICON.lock}${t('app_lock')}</span><button class="btn tiny ghost" id="pinBtn">${s.pin ? t('remove_pin') : t('set_pin')}</button></div>
   </div>
+  <div class="block-head"><h2>${t('drive')}</h2></div>
+  ${renderDriveSettings()}
   <div class="block-head"><h2>${t('data')}</h2><small class="muted">${t('last_backup')}: ${s.lastBackup ? fmtDate(isoDate(new Date(s.lastBackup)), true) : t('never')}</small></div>
   <div class="card list">
     <button class="row" id="doBackup"><span class="bubble">${ICON.download}</span><span class="row-main"><b>${t('backup')}</b></span></button>
@@ -567,4 +577,29 @@ function renderSettings() {
   <input type="file" id="restoreFile" accept=".json,application/json" hidden>
   <p class="hint center">${t('privacy_note')}<br>${t('about')}</p>
   ${window.deferredInstall ? `<div class="center"><button class="btn primary" id="installBtn">${t('install')}</button></div>` : ''}`;
+}
+
+function renderDriveSettings() {
+  const info = driveInfo();
+  if (driveConnected()) {
+    const status = drive.busy ? t('drive_working')
+      : drive.error ? t('drive_failed')
+      : t('drive_last') + ': ' + (info.last ? new Date(info.last).toLocaleString(LANG === 'bn' ? 'bn-BD' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : t('never'));
+    return `<div class="card list">
+      <div class="row"><span class="avatar">${esc((info.name || info.email).slice(0, 1).toUpperCase())}</span>
+        <span class="row-main"><b>${esc(info.name || info.email)}</b><small>${esc(info.email)}</small></span>
+        <button class="btn tiny ghost" id="driveOut">${t('drive_logout')}</button></div>
+      <button class="row" id="driveNow"><span class="bubble">${ICON.upload}</span><span class="row-main"><b>${t('drive_now')}</b><small>${esc(status)}${drivePending() ? ' · ' + t('drive_pending') : ''}</small></span></button>
+      <button class="row" id="driveRestore"><span class="bubble">${ICON.download}</span><span class="row-main"><b>${t('drive_restore')}</b></span></button>
+    </div><p class="hint">${t('drive_how')}</p>`;
+  }
+  const id = driveClientId();
+  return `<div class="card drive-card">
+    <p class="hint">${t('drive_sub')}. ${id ? '' : t('drive_setup')}</p>
+    ${id ? `<button class="btn primary google-btn" id="driveIn"><span class="g">G</span>${t('drive_login')}</button>` : ''}
+    <details ${id ? '' : 'open'}><summary>${t('drive_client_id')}</summary>
+      <div class="client-row"><input id="clientId" placeholder="${t('drive_client_ph')}" value="${esc(db.settings.googleClientId || '')}" autocomplete="off" spellcheck="false">
+      <button class="btn tiny ghost" id="saveClientId">${t('drive_save_id')}</button></div>
+    </details>
+  </div>`;
 }

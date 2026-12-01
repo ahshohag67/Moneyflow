@@ -99,7 +99,25 @@ const STRINGS = {
     about: 'MoneyFlow — অফলাইনে চলে, ফোনে ইনস্টল করা যায়।', install: 'ফোনে ইনস্টল করুন',
     migrated: 'পুরনো অ্যাপের ডেটা নিয়ে আসা হয়েছে',
     confirm_delete: 'মুছে ফেলবেন?', optional: 'ঐচ্ছিক', months_short: 'জানু,ফেব্রু,মার্চ,এপ্রি,মে,জুন,জুলা,আগ,সেপ্টে,অক্টো,নভে,ডিসে',
-    days_short: 'রবি,সোম,মঙ্গল,বুধ,বৃহঃ,শুক্র,শনি'
+    days_short: 'রবি,সোম,মঙ্গল,বুধ,বৃহঃ,শুক্র,শনি',
+    // google drive
+    drive: 'Google Drive ব্যাকআপ', drive_sub: 'নিজের Google Drive-এ নিজে থেকেই ব্যাকআপ',
+    drive_login: 'Google দিয়ে লগইন', drive_logout: 'লগআউট', drive_now: 'এখনই ব্যাকআপ',
+    drive_restore: 'Drive থেকে ফেরত আনুন', drive_restore_hint: 'যে দিনের ব্যাকআপ চান সেটিতে চাপুন। শেষ ১০ দিনের কপি রাখা হয়।',
+    drive_latest: 'সর্বশেষ ব্যাকআপ', drive_last: 'শেষ ব্যাকআপ', drive_pending: 'Drive-এ ব্যাকআপ বাকি',
+    drive_tap: 'এক চাপে ব্যাকআপ করুন', drive_done: 'Drive-এ ব্যাকআপ হয়েছে', drive_connected: 'Google Drive যুক্ত হয়েছে — এখন থেকে নিজে থেকেই ব্যাকআপ হবে',
+    drive_client_id: 'Google Client ID', drive_client_ph: '....apps.googleusercontent.com', drive_save_id: 'সেভ করুন',
+    drive_setup: 'একবার Google Cloud-এ একটি Client ID বানিয়ে এখানে বসাতে হবে। README-তে ধাপগুলো আছে।',
+    drive_how: 'অ্যাপ খোলা থাকলে প্রতিটি পরিবর্তনের পর নিজে থেকেই ব্যাকআপ হয়। Google লগইন ~১ ঘণ্টা থাকে; তারপর হোমে এক চাপে ব্যাকআপের বোতাম আসবে।',
+    drive_need_id: 'আগে সেটিংসে Google Client ID বসান', drive_offline: 'ইন্টারনেট নেই — পরে চেষ্টা করুন',
+    drive_cancelled: 'Google লগইন বাতিল হয়েছে', drive_failed: 'Drive-এ সমস্যা হয়েছে, আবার চেষ্টা করুন', drive_working: 'ব্যাকআপ হচ্ছে…',
+    drive_found_restore: 'Drive-এ {d} তারিখের একটি ব্যাকআপ পাওয়া গেছে। সেটা ফেরত আনবেন?',
+    drive_found_choice: 'Drive-এ {d} তারিখের একটি ব্যাকআপ আছে।\n\nOK = Drive-এর ডেটা এই ফোনে আনুন\nCancel = এই ফোনের ডেটা রাখুন (Drive-এর পুরনো দৈনিক কপিগুলো থাকবে)',
+    // smart
+    suggested: 'স্বয়ংক্রিয় ক্যাটাগরি', unusual_alert: 'সতর্কতা: এই খরচ এই খাতের সাধারণ খরচের প্রায় {x} গুণ',
+    forecast: 'মাস শেষে আনুমানিক ব্যালেন্স', forecast_sub: 'আরও {d} দিনে প্রায় {s} খরচ ধরে',
+    ins_weekday: 'সপ্তাহে সবচেয়ে বেশি খরচের দিন: {d}', days_full: 'রবিবার,সোমবার,মঙ্গলবার,বুধবার,বৃহস্পতিবার,শুক্রবার,শনিবার', ins_grew: '{c}-এ খরচ গত মাসের চেয়ে {p}% বেড়েছে',
+    ins_unusual: '{n}টি খরচ সাধারণের চেয়ে অনেক বড় ছিল'
   },
   en: {
     tagline: 'A quiet place for money',
@@ -184,7 +202,23 @@ const STRINGS = {
     about: 'MoneyFlow — works offline, installable on your phone.', install: 'Install on phone',
     migrated: 'Data from the old app was imported',
     confirm_delete: 'Delete this?', optional: 'optional', months_short: 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec',
-    days_short: 'Sun,Mon,Tue,Wed,Thu,Fri,Sat'
+    days_short: 'Sun,Mon,Tue,Wed,Thu,Fri,Sat',
+    drive: 'Google Drive backup', drive_sub: 'Automatic backup to your own Google Drive',
+    drive_login: 'Sign in with Google', drive_logout: 'Sign out', drive_now: 'Back up now',
+    drive_restore: 'Restore from Drive', drive_restore_hint: 'Tap the backup you want. Copies from the last 10 days are kept.',
+    drive_latest: 'Latest backup', drive_last: 'Last backup', drive_pending: 'Drive backup pending',
+    drive_tap: 'Tap to back up', drive_done: 'Backed up to Drive', drive_connected: 'Google Drive connected — backups are automatic from now on',
+    drive_client_id: 'Google Client ID', drive_client_ph: '....apps.googleusercontent.com', drive_save_id: 'Save',
+    drive_setup: 'One time: create a Client ID in Google Cloud and paste it here. Steps are in the README.',
+    drive_how: 'While the app is open, every change is backed up automatically. Google sign-in lasts ~1 hour; after that Home shows a one-tap backup button.',
+    drive_need_id: 'Add your Google Client ID in Settings first', drive_offline: 'No internet — try again later',
+    drive_cancelled: 'Google sign-in was cancelled', drive_failed: 'Drive had a problem, please try again', drive_working: 'Backing up…',
+    drive_found_restore: 'A Drive backup from {d} was found. Restore it?',
+    drive_found_choice: 'Drive has a backup from {d}.\n\nOK = bring Drive data to this phone\nCancel = keep this phone\'s data (older daily copies stay in Drive)',
+    suggested: 'Auto category', unusual_alert: 'Heads up: this is about {x}× your usual spend in this category',
+    forecast: 'Expected balance at month end', forecast_sub: 'assuming about {s} spending over {d} more days',
+    ins_weekday: 'Your biggest spending day of the week: {d}', days_full: 'Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday', ins_grew: 'Spending on {c} is up {p}% from last month',
+    ins_unusual: '{n} expenses were much bigger than usual'
   }
 };
 

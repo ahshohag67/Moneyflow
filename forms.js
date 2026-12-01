@@ -59,8 +59,9 @@ function openTxForm(existing, preset) {
       </div>
       <label class="amount-field"><span>${esc(db.settings.currency)}</span>
         <input name="amount" inputmode="decimal" placeholder="0" value="${tx.amount ?? ''}" autofocus aria-label="${t('amount')}"></label>
+      <div class="field"><label>${t('title')}</label><input name="title" value="${esc(tx.title || '')}" maxlength="80" list="titleList" autocomplete="off">
+        <datalist id="titleList"></datalist><small class="suggest-note" id="suggestNote" hidden></small></div>
       <div id="txParts"></div>
-      <div class="field"><label>${t('title')}</label><input name="title" value="${esc(tx.title || '')}" maxlength="80"></div>
       <div class="field-row">
         <div class="field"><label>${t('date')}</label><input type="date" name="date" value="${tx.date || todayIso()}" required></div>
       </div>
@@ -96,7 +97,29 @@ function openTxForm(existing, preset) {
     }
     $('#txParts', form).innerHTML = html;
     form.title.placeholder = type === 'income' ? t('title_ph_income') : type === 'transfer' ? t('transfer') : t('title_ph_expense');
+    $('#titleList', form).innerHTML = titleSuggestions(type).map(s => `<option value="${esc(s)}">`).join('');
+    applySuggestion();
   }
+
+  // Smart category: follow what's typed in the title, until the user picks a category by hand
+  let userPicked = isEdit;
+  function applySuggestion() {
+    const note = $('#suggestNote', form);
+    note.hidden = true;
+    if (userPicked || type === 'transfer') return;
+    const s = suggestCategory(form.title.value, type);
+    if (!s) return;
+    const radio = $(`input[name="categoryId"][value="${s.categoryId}"]`, form);
+    if (!radio) return;
+    radio.checked = true;
+    radio.closest('.chip-opt').scrollIntoView({ block: 'nearest' });
+    if (s.accountId) { const acc = $(`input[name="accountId"][value="${s.accountId}"]`, form); if (acc) acc.checked = true; }
+    const c = getCategory(s.categoryId);
+    note.textContent = '✨ ' + t('suggested') + ': ' + c.icon + ' ' + catName(c);
+    note.hidden = false;
+  }
+  form.addEventListener('input', e => { if (e.target.name === 'title') applySuggestion(); });
+  form.addEventListener('change', e => { if (e.isTrusted && e.target.name === 'categoryId') { userPicked = true; $('#suggestNote', form).hidden = true; } });
   drawParts();
 
   $('#txType', form).addEventListener('click', e => {
@@ -136,7 +159,8 @@ function openTxForm(existing, preset) {
     if (isEdit) db.transactions[db.transactions.indexOf(existing)] = data;
     else db.transactions.push(data);
     db.settings.lastAccount = data.accountId;
-    afterChange(t('saved'));
+    const unusual = unusualExpense(data);
+    afterChange(unusual ? t('unusual_alert', { x: num(unusual, 0) }) : t('saved'));
     if (again) openTxForm(null, { type: data.type, accountId: data.accountId, date: data.date });
     else closeSheet();
   }

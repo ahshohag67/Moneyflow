@@ -47,7 +47,7 @@ function freshDb() {
   DEFAULT_INCOME.forEach(([id, en, bn, icon], i) => cats.push({ id, name: en, nameBn: bn, icon, kind: 'income', color: COLORS[(i + 3) % COLORS.length], builtin: true, archived: false }));
   return {
     version: 2,
-    settings: { lang: 'bn', theme: 'system', currency: '৳', digits: 'latin', weekStart: 6, hideBalance: false, pin: null, lastBackup: null },
+    settings: { lang: 'bn', theme: 'system', currency: '৳', digits: 'latin', weekStart: 6, hideBalance: false, pin: null, lastBackup: null, googleClientId: '', drive: null },
     accounts: [
       { id: uid(), name: 'Cash', type: 'cash', opening: 0, color: COLORS[0], archived: false, created: Date.now() },
       { id: uid(), name: 'bKash', type: 'bkash', opening: 0, color: COLORS[3], archived: false, created: Date.now() + 1 }
@@ -86,9 +86,12 @@ function normalizeDb(data) {
   return out;
 }
 
-function saveDb() {
+/** Save to the phone. `silent` = don't count as a change (used for backup bookkeeping). */
+function saveDb(silent) {
+  if (!silent && db.settings.drive) db.settings.drive.changed = Date.now();
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    if (!silent && typeof scheduleDriveBackup === 'function') scheduleDriveBackup();
   } catch (e) {
     console.error(e);
     alert('Storage is full or blocked — please download a backup.');

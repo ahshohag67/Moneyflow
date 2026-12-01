@@ -1,6 +1,6 @@
 /* MoneyFlow service worker — keeps the app working offline */
-const CACHE = 'moneyflow-v2.0.0';
-const ASSETS = ['./', './index.html', './style.css', './i18n.js', './store.js', './ui.js', './forms.js', './pages.js', './app.js', './manifest.json', './icon.svg'];
+const CACHE = 'moneyflow-v2.1.0';
+const ASSETS = ['./', './index.html', './style.css', './i18n.js', './store.js', './ui.js', './smart.js', './drive.js', './forms.js', './pages.js', './app.js', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -14,7 +14,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   // Google Fonts: cache after first load
-  if (url.hostname.endsWith('googleapis.com') || url.hostname.endsWith('gstatic.com')) {
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     e.respondWith(caches.open(CACHE).then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(res => { c.put(e.request, res.clone()); return res; }))));
     return;
   }
