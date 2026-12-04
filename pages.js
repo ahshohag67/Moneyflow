@@ -108,7 +108,7 @@ function renderHome() {
 
   <section class="card balance-card">
     <div class="card-label">${t('total_balance')}<button class="icon-btn tiny" id="toggleHide" aria-label="${t('hide_balance')}">${hide ? ICON.eyeOff : ICON.eye}</button></div>
-    <div class="big-num">${money(g.shown, { hide: true })}</div>
+    <div class="big-num" ${db.settings.hideBalance ? '' : `data-count="${esc(g.shown)}"`}>${money(g.shown, { hide: true })}</div>
     <div class="mini-grid">${groups.map(([k, v]) => `<div><small>${t(k)}</small><b>${money(v, { hide: true })}</b></div>`).join('')}</div>
   </section>
 
@@ -566,7 +566,8 @@ function renderSettings() {
   ${pageHead(t('settings'), '', 'more')}
   <div class="card settings">
     <div class="set-row"><span>${ICON.globe}${t('language')}</span>${seg('lang', [['bn', 'বাংলা'], ['en', 'English']])}</div>
-    <div class="set-row"><span>${ICON.sun}${t('theme')}</span>${seg('theme', [['system', t('theme_system')], ['dark', t('theme_dark')], ['light', t('theme_light')]])}</div>
+    <div class="set-row col"><span>${ICON.sun}${t('theme')}</span><div class="theme-grid" data-setting="theme">${[['system', null]].concat(Object.keys(THEMES).map(k => [k, THEMES[k]])).map(([k, th]) => `<button data-value="${esc(k)}" class="${s.theme === k ? 'on' : ''}"><i class="sw" style="background:${th ? th.bg : 'linear-gradient(135deg,#f6f1e7 50%,#1c1f1b 50%)'};--sw-ac:${th ? th.ac : '#a8ba98'}"></i>${esc(t('th_' + k))}</button>`).join('')}</div></div>
+    <div class="set-row"><span>${t('motion')}</span>${seg('motion', [['on', t('on')], ['off', t('off')]])}</div>
     <div class="set-row"><span>৳ ${t('digits')}</span>${seg('digits', [['latin', t('digits_latin')], ['bn', t('digits_bn')]])}</div>
     <div class="set-row"><span>${ICON.cal}${t('week_start')}</span>${seg('weekStart', [[6, t('sat')], [0, t('sun')], [1, t('mon')]])}</div>
     <div class="set-row"><span>${t('currency')}</span><input id="currency" value="${esc(s.currency)}" maxlength="4" class="short-input"></div>

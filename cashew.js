@@ -197,6 +197,21 @@ function planCashew(tables) {
     const cn = catName.toLowerCase();
     if (cn && !db.categories.some(k => k.kind === type && (k.name.toLowerCase() === cn || String(k.nameBn || '').toLowerCase() === cn)) && !newCat.has(type + '|' + cn)) newCat.set(type + '|' + cn, { kind: type, name: catName.slice(0, 30) });
   });
+  // budgets: the biggest monthly budget that covers all categories becomes the overall monthly budget; per-category limits come along.
+  // Only filled in when the app has no budget yet — an existing budget is never overwritten.
+  const monthly = (tables.budgets || []).filter(b => Number(b.amount) > 0 && Number(b.income) !== 1 && Number(b.archived) !== 1 && Number(b.reoccurrence) === 3 && Number(b.period_length) === 1);
+  const allCats = monthly.filter(b => !b.category_fks || b.category_fks === '[]' || b.category_fks === 'null');
+  const overall = allCats.length ? Math.max(...allCats.map(b => Number(b.amount))) : 0;
+  const catLimits = {};
+  (tables.category_budget_limits || []).forEach(l => {
+    const c = cats.get(String(l.category_fk)); if (!c || !(Number(l.amount) > 0)) return;
+    const nm = String(c.name || '').trim(), id = CASHEW_CATEGORY_MAP[nm.toLowerCase()];
+    const ours = db.categories.find(k => k.kind === 'expense' && ((id && k.id === id) || k.name.toLowerCase() === nm.toLowerCase()));
+    if (ours) catLimits[ours.id] = Math.max(catLimits[ours.id] || 0, r2(Number(l.amount)));
+  });
+  const hasBudget = db.budgets.overall > 0 || Object.values(db.budgets.categories).some(v => v > 0);
+  if (!hasBudget && (overall > 0 || Object.keys(catLimits).length)) res.budget = { overall: r2(overall), categories: catLimits };
+  else if (hasBudget && (overall > 0 || Object.keys(catLimits).length)) res.budgetKept = true;
   res.newAccounts = [...newAcc.values()]; res.newCategories = [...newCat.values()];
   res.people = Object.keys(net).filter(k => res.ledger.some(l => l.person.toLowerCase() === k)).map(k => ({ name: res.ledger.find(l => l.person.toLowerCase() === k).person, net: net[k] }));
   return res;

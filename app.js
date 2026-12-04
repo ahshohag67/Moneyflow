@@ -14,6 +14,23 @@ function currentRoute() {
 
 /* ---------- render ---------- */
 
+let lastRouteKey = '';
+
+/** Home total counts up once when the Home screen opens. The final text is always the exact value (never changed by the effect). */
+function countUpBalance() {
+  const el = $('#main [data-count]');
+  if (!el || db.settings.motion === 'off' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const target = Number(el.dataset.count), final = el.textContent;
+  if (!Number.isFinite(target) || target === 0) return;
+  const t0 = performance.now(), dur = 650;
+  const step = now => {
+    if (!el.isConnected) return;
+    const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+    if (p < 1) { el.textContent = money(Math.round(target * e)); requestAnimationFrame(step); } else el.textContent = final;
+  };
+  requestAnimationFrame(step);
+}
+
 function render() {
   const { name, id } = currentRoute();
   const main = $('#main');
@@ -22,6 +39,8 @@ function render() {
   else if (name === 'account') html = renderAccount(id);
   else html = ROUTES[name]();
   main.innerHTML = html;
+  const routeKey = name + '/' + (id || '');
+  if (routeKey !== lastRouteKey) { lastRouteKey = routeKey; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); countUpBalance(); }   // fade-in only on a new screen, not after every tap
   const nav = NAV_OF[name] || 'more';
   $$('.bottom-nav a').forEach(a => a.classList.toggle('on', a.dataset.nav === nav));
   renderChrome();
@@ -31,21 +50,23 @@ function render() {
 function renderChrome() {
   $('#tagline').textContent = t('tagline');
   $('#langBtn span').textContent = LANG === 'bn' ? 'বাং' : 'EN';
-  $('#themeBtn').innerHTML = effectiveTheme() === 'dark' ? ICON.sun : ICON.moon;
+  $('#themeBtn').innerHTML = THEMES[effectiveTheme()].kind === 'dark' ? ICON.sun : ICON.moon;
   $$('.bottom-nav [data-label]').forEach(el => { el.textContent = t(el.dataset.label); });
   $('#fab').setAttribute('aria-label', t('new_tx'));
 }
 
 function effectiveTheme() {
   const th = db.settings.theme;
-  if (th === 'dark' || th === 'light') return th;
-  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  if (THEMES[th]) return th;
+  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'paper' : 'night';   // "system"
 }
 
 function applyTheme() {
-  document.documentElement.dataset.theme = effectiveTheme();
+  const id = effectiveTheme();
+  document.documentElement.dataset.theme = id;
+  document.documentElement.dataset.motion = db.settings.motion === 'off' ? 'off' : 'on';
   const meta = $('meta[name="theme-color"]');
-  if (meta) meta.content = effectiveTheme() === 'dark' ? '#1c1f1b' : '#f3efe4';
+  if (meta) meta.content = THEMES[id].bg;
 }
 
 /* ---------- one click handler for the whole app ---------- */
@@ -113,7 +134,7 @@ document.addEventListener('click', e => {
       return;
     case 'toggleHide': db.settings.hideBalance = !db.settings.hideBalance; afterChange(); return;
     case 'langBtn': db.settings.lang = LANG === 'bn' ? 'en' : 'bn'; setLang(db.settings.lang); afterChange(); return;
-    case 'themeBtn': db.settings.theme = effectiveTheme() === 'dark' ? 'light' : 'dark'; applyTheme(); afterChange(); return;
+    case 'themeBtn': db.settings.theme = THEME_OPPOSITE[effectiveTheme()]; applyTheme(); afterChange(); return;
     case 'clearFilters': ui.filters = { q: '', type: 'all', account: '', category: '', range: 'all', sort: 'newest' }; render(); return;
     case 'doBackup': case 'saveErrBackup': downloadBackup(); return;
     case 'doCsv': exportCsv(); return;
@@ -129,7 +150,7 @@ document.addEventListener('click', e => {
     const key = seg.dataset.setting;
     db.settings[key] = key === 'weekStart' ? Number(d.value) : d.value;
     if (key === 'lang') setLang(d.value);
-    if (key === 'theme') applyTheme();
+    if (key === 'theme' || key === 'motion') applyTheme();
     afterChange();
   }
 });
@@ -239,7 +260,7 @@ function importCsvFile(file) {
       plan = looksLikeSqlite(bytes) ? planCashew(sqliteTables(bytes)) : planImport(parseCsv(new TextDecoder('utf-8').decode(bytes)));
     } catch (e) { console.error(e); toast(t('imp_unreadable')); return; }
     if (plan.problem) { openSheet(t('import_csv'), `<p>${esc(t(plan.problem === 'empty' ? 'imp_empty' : plan.problem === 'notcashew' ? 'imp_not_cashew' : 'imp_columns'))}</p>`); return; }
-    const total = plan.items.length + (plan.ledger ? plan.ledger.length : 0);
+    const total = plan.items.length + (plan.ledger ? plan.ledger.length : 0) + (plan.budget ? 1 : 0);
     const skipText = plan.skipped.length ? `<p class="hint">${esc(t('imp_skipped', { n: num(plan.skipped.length, 0), l: plan.skipped.slice(0, 5).map(s => s.line).join(', ') }))}</p>` : '';
     const body = openSheet(t('import_csv'), `
       <p><b>${esc(t('imp_will_add', { n: num(total, 0) }))}</b></p>
@@ -248,6 +269,8 @@ function importCsvFile(file) {
         ${plan.newAccounts.length ? `<li>${esc(t('imp_new_accounts', { x: plan.newAccounts.join(', ') }))}</li>` : ''}
         ${plan.ledger && plan.ledger.length ? `<li>${esc(t('imp_loans', { n: num(plan.ledger.length, 0) }))}</li>` : ''}
         ${(plan.people || []).map(p => `<li>${esc(p.name)}: ${p.net === 0 ? esc(t('settled')) : esc((p.net > 0 ? t('they_owe') : t('i_owe')) + ' ' + money(Math.abs(p.net)))}</li>`).join('')}
+        ${plan.budget ? `<li>${esc(t('imp_budget', { x: plan.budget.overall > 0 ? money(plan.budget.overall) : '—', n: num(Object.keys(plan.budget.categories).length, 0) }))}</li>` : ''}
+        ${plan.budgetKept ? `<li>${esc(t('imp_budget_kept'))}</li>` : ''}
         ${plan.newCategories.length ? `<li>${esc(t('imp_new_categories', { x: plan.newCategories.map(c => c.name).join(', ') }))}</li>` : ''}
       </ul>${skipText}<p class="hint">${esc(t('imp_note'))}</p>
       <div class="form-actions"><button class="btn primary" id="impGo" ${total ? '' : 'disabled'}>${esc(t('imp_go'))}</button></div>`);

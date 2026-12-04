@@ -134,5 +134,9 @@ function applyImport(plan) {
     db.debts.push({ id: uid(), personId: p.id, type: x.type, amount: x.amount, date: x.date, due: '', remind: '', accountId: acc.id, note: x.note, created: stamp + n });
     n++;
   });
+  if (plan.budget) {                                                       // budget from Cashew (only when the app had none)
+    db.budgets.overall = plan.budget.overall;
+    Object.entries(plan.budget.categories).forEach(([id, v]) => { db.budgets.categories[id] = v; });
+  }
   return n;
 }
