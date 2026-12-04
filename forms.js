@@ -1,12 +1,16 @@
 /* MoneyFlow — all add / edit forms (they open as bottom sheets) */
 
-/** Read an amount. Accepts Bangla digits and simple sums like "120+35-10". */
+const MAX_AMOUNT = 999999999.99;
+
+/** Read an amount. Allowed: a number, or simple sums like "120+35-10" (Bangla digits OK).
+ *  Anything else (1++2, 5-, 1.2.3, letters, huge numbers) returns NaN. */
 function parseAmount(raw) {
-  let s = String(raw || '').trim().replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/,/g, '');
-  if (!/^[\d.+\-\s]+$/.test(s)) return NaN;
-  const parts = s.replace(/\s/g, '').match(/[+\-]?[\d.]+/g);
-  if (!parts) return NaN;
-  const total = parts.reduce((a, p) => a + Number(p), 0);
+  const s = String(raw == null ? '' : raw).trim()
+    .replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/,/g, '').replace(/\s+/g, '');
+  const NUM = '(?:\\d+\\.?\\d*|\\.\\d+)';
+  if (!new RegExp('^-?' + NUM + '(?:[+-]' + NUM + ')*$').test(s)) return NaN;
+  const total = s.match(new RegExp('[+-]?' + NUM, 'g')).reduce((a, p) => a + Number(p), 0);
+  if (!Number.isFinite(total) || Math.abs(total) > MAX_AMOUNT) return NaN;
   return Math.round(total * 100) / 100;
 }
 
@@ -20,9 +24,10 @@ const accountChipItems = list => list.map(a => ({ value: a.id, label: a.name, ic
 const categoryChipItems = kind => activeCategories(kind).map(c => ({ value: c.id, label: catName(c), icon: c.icon }));
 
 function afterChange(msg) {
-  saveDb();
+  const ok = saveDb();
   render();
-  if (msg) toast(msg);
+  if (!ok) toast(t('save_failed'));   // never say "saved" when it was not
+  else if (msg) toast(msg);
 }
 
 /** Remove an item from a list, with an Undo toast. */
@@ -55,15 +60,15 @@ function openTxForm(existing, preset) {
   const body = openSheet(isEdit ? t('edit_tx') : t('new_tx'), `
     <form class="form" id="txForm" autocomplete="off">
       <div class="seg" id="txType">
-        ${['expense', 'income', 'transfer'].map(k => `<button type="button" data-type="${k}" class="${k === type ? 'on' : ''}">${t(k)}</button>`).join('')}
+        ${['expense', 'income', 'transfer'].map(k => `<button type="button" data-type="${esc(k)}" class="${k === type ? 'on' : ''}">${t(k)}</button>`).join('')}
       </div>
       <label class="amount-field"><span>${esc(db.settings.currency)}</span>
-        <input name="amount" inputmode="decimal" placeholder="0" value="${tx.amount ?? ''}" autofocus aria-label="${t('amount')}"></label>
+        <input name="amount" inputmode="decimal" placeholder="0" value="${esc(tx.amount ?? '')}" autofocus aria-label="${t('amount')}"></label>
       <div class="field"><label>${t('title')}</label><input name="title" value="${esc(tx.title || '')}" maxlength="80" list="titleList" autocomplete="off">
         <datalist id="titleList"></datalist><small class="suggest-note" id="suggestNote" hidden></small></div>
       <div id="txParts"></div>
       <div class="field-row">
-        <div class="field"><label>${t('date')}</label><input type="date" name="date" value="${tx.date || todayIso()}" required></div>
+        <div class="field"><label>${t('date')}</label><input type="date" name="date" value="${esc(tx.date || todayIso())}" required></div>
       </div>
       <div class="field"><label>${t('note')}</label><textarea name="note" rows="2" placeholder="${t('note_ph')}">${esc(tx.note || '')}</textarea></div>
       <div class="form-actions">
@@ -84,7 +89,7 @@ function openTxForm(existing, preset) {
       const to = tx.toAccountId || (accs.find(a => a.id !== from) || accs[0]).id;
       html = `<div class="field"><label>${t('from')}</label>${chips('accountId', accountChipItems(accList(tx.accountId)), from)}</div>
         <div class="field"><label>${t('to')}</label>${chips('toAccountId', accountChipItems(accList(tx.toAccountId)), to)}</div>
-        <div class="field"><label>${t('fee')}</label><input name="fee" inputmode="decimal" placeholder="0" value="${tx.fee || ''}"><small>${t('fee_hint')}</small></div>
+        <div class="field"><label>${t('fee')}</label><input name="fee" inputmode="decimal" placeholder="0" value="${esc(tx.fee || '')}"><small>${t('fee_hint')}</small></div>
         <p class="hint">${t('transfer_note')}</p>`;
     } else {
       const cats = categoryChipItems(type);
@@ -109,11 +114,11 @@ function openTxForm(existing, preset) {
     if (userPicked || type === 'transfer') return;
     const s = suggestCategory(form.title.value, type);
     if (!s) return;
-    const radio = $(`input[name="categoryId"][value="${s.categoryId}"]`, form);
+    const radio = $(`input[name="categoryId"][value="${esc(s.categoryId)}"]`, form);
     if (!radio) return;
     radio.checked = true;
     radio.closest('.chip-opt').scrollIntoView({ block: 'nearest' });
-    if (s.accountId) { const acc = $(`input[name="accountId"][value="${s.accountId}"]`, form); if (acc) acc.checked = true; }
+    if (s.accountId) { const acc = $(`input[name="accountId"][value="${esc(s.accountId)}"]`, form); if (acc) acc.checked = true; }
     const c = getCategory(s.categoryId);
     note.textContent = '✨ ' + t('suggested') + ': ' + c.icon + ' ' + catName(c);
     note.hidden = false;
@@ -144,7 +149,13 @@ function openTxForm(existing, preset) {
     };
     if (type === 'transfer') {
       out.toAccountId = fd.get('toAccountId');
-      out.fee = parseAmount(fd.get('fee')) || 0;
+      const feeRaw = String(fd.get('fee') || '').trim();
+      out.fee = 0;
+      if (feeRaw) {
+        const f = parseAmount(feeRaw);
+        if (!(f >= 0)) { toast(t('invalid_fee')); form.fee.focus(); return null; }  // no negative or garbage charge
+        out.fee = f;
+      }
       if (out.accountId === out.toAccountId) { toast(t('same_account')); return null; }
     } else {
       out.categoryId = fd.get('categoryId');
@@ -197,8 +208,8 @@ function openAccountForm(existing) {
     <form class="form" id="accForm" autocomplete="off">
       <div class="field"><label>${t('account_name')}</label><input name="name" required maxlength="40" value="${esc(a.name || '')}" placeholder="bKash, DBBL, ..." ${isEdit ? '' : 'autofocus'}></div>
       <div class="field"><label>${t('account_type')}</label>${chips('type', ACCOUNT_TYPES.map(k => ({ value: k, label: t('t_' + k), icon: ACCOUNT_ICONS[k] })), a.type)}</div>
-      <div class="field"><label>${t('opening_balance')}</label><input name="opening" inputmode="decimal" value="${a.opening || ''}" placeholder="0"></div>
-      <div class="field"><label>${t('color')}</label><div class="swatches">${COLORS.map(c => `<label><input type="radio" name="color" value="${c}" ${c === a.color ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
+      <div class="field"><label>${t('opening_balance')}</label><input name="opening" inputmode="decimal" value="${esc(a.opening || '')}" placeholder="0"></div>
+      <div class="field"><label>${t('color')}</label><div class="swatches">${COLORS.map(c => `<label><input type="radio" name="color" value="${esc(c)}" ${c === a.color ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
       <div class="field"><label>${t('note')} <em>(${t('optional')})</em></label><input name="note" value="${esc(a.note || '')}" maxlength="120"></div>
       <div class="form-actions">
         ${isEdit ? `<button type="button" class="btn ghost danger" id="accDel">${ICON.trash}${t('delete')}</button><button type="button" class="btn ghost" id="accArch">${a.archived ? t('unarchive') : t('archive')}</button>` : ''}
@@ -232,7 +243,7 @@ function openAdjustForm(account) {
   const body = openSheet(t('adjust_balance'), `
     <form class="form" id="adjForm">
       <p class="hint">${esc(account.name)} · ${money(current)}</p>
-      <div class="field"><label>${t('actual_balance')}</label><input name="actual" inputmode="decimal" autofocus value="${current}"></div>
+      <div class="field"><label>${t('actual_balance')}</label><input name="actual" inputmode="decimal" autofocus value="${esc(current)}"></div>
       <p class="hint">${t('adjust_hint')}</p>
       <div class="form-actions"><button class="btn primary" type="submit">${t('save')}</button></div>
     </form>`);
@@ -256,6 +267,7 @@ function openPersonForm(existing) {
       <div class="field"><label>${t('person_name')}</label><input name="name" required maxlength="40" value="${esc(p.name || '')}" autofocus></div>
       <div class="field"><label>${t('phone')}</label><input name="phone" type="tel" value="${esc(p.phone || '')}" maxlength="20"></div>
       <div class="field"><label>${t('note')} <em>(${t('optional')})</em></label><input name="note" value="${esc(p.note || '')}" maxlength="120"></div>
+      <div class="field"><label>${t('priority')}</label>${chips('priority', ['high', 'normal', 'low'].map(k => ({ value: k, label: t('prio_' + k) })), p.priority || 'normal')}</div>
       <div class="form-actions">
         ${existing ? `<button type="button" class="btn ghost danger" id="pDel">${ICON.trash}${t('delete')}</button>` : ''}
         <button class="btn primary" type="submit">${t('save')}</button>
@@ -265,7 +277,7 @@ function openPersonForm(existing) {
   form.addEventListener('submit', e => {
     e.preventDefault();
     const fd = new FormData(form);
-    const data = { name: fd.get('name').trim(), phone: fd.get('phone').trim(), note: fd.get('note').trim() };
+    const data = { name: fd.get('name').trim(), phone: fd.get('phone').trim(), note: fd.get('note').trim(), priority: fd.get('priority') || 'normal' };
     if (existing) Object.assign(existing, data);
     else db.people.push(Object.assign({ id: uid(), created: Date.now() }, data));
     closeSheet();
@@ -283,7 +295,7 @@ function openPersonForm(existing) {
   };
 }
 
-function openDebtForm(existing, personId) {
+function openDebtForm(existing, personId, forcedType) {
   const d = existing || {};
   let pid = d.personId || personId || '';
   let defaultType = 'gave';
@@ -291,21 +303,25 @@ function openDebtForm(existing, personId) {
     const net = personSummary(pid).net;
     if (net > 0) defaultType = 'got_back'; else if (net < 0) defaultType = 'paid_back';
   }
-  const type = d.type || defaultType;
+  const type = d.type || forcedType || defaultType;
+  const lockType = !existing && (forcedType === 'gave' || forcedType === 'took');   // opened from "I lent" / "I borrowed": no type choice
   const person = getPerson(pid);
   const accItems = [{ value: '', label: t('no_account') }].concat(accountChipItems(activeAccounts()));
-  const body = openSheet(existing ? t('edit') : t('new_entry'), `
+  const defaultAccount = existing ? (d.accountId || '') : (activeAccounts()[0] ? activeAccounts()[0].id : '');
+  const body = openSheet(existing ? t('edit') : (lockType ? t(forcedType) : t('new_entry')), `
     <form class="form" id="debtForm" autocomplete="off">
       ${person ? `<p class="person-line"><span class="avatar">${esc(person.name.slice(0, 1).toUpperCase())}</span>${esc(person.name)}</p>`
         : `<div class="field"><label>${t('person_name')}</label><input name="person" required list="peopleList" maxlength="40" autofocus>
-           <datalist id="peopleList">${db.people.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist></div>`}
-      <div class="field"><label>${t('type')}</label>${chips('type', ['gave', 'took', 'got_back', 'paid_back'].map(k => ({ value: k, label: t(k) })), type, 'two-col')}</div>
-      <label class="amount-field"><span>${esc(db.settings.currency)}</span><input name="amount" inputmode="decimal" placeholder="0" value="${d.amount || ''}" ${person ? 'autofocus' : ''}></label>
+           <datalist id="peopleList">${db.people.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist></div>
+           <div class="field"><label>${t('phone')}</label><input name="phone" type="tel" maxlength="20"></div>`}
+      ${lockType ? `<input type="radio" name="type" value="${esc(type)}" checked hidden>` : `<div class="field"><label>${t('type')}</label>${chips('type', ['gave', 'took', 'got_back', 'paid_back'].map(k => ({ value: k, label: t(k) })), type, 'two-col')}</div>`}
+      <label class="amount-field"><span>${esc(db.settings.currency)}</span><input name="amount" inputmode="decimal" placeholder="0" value="${esc(d.amount || '')}" ${person ? 'autofocus' : ''}></label>
       <div class="field-row">
-        <div class="field"><label>${t('date')}</label><input type="date" name="date" value="${d.date || todayIso()}"></div>
-        <div class="field" id="dueField"><label>${t('due_date')}</label><input type="date" name="due" value="${d.due || ''}"></div>
+        <div class="field"><label>${t('date')}</label><input type="date" name="date" value="${esc(d.date || todayIso())}"></div>
+        <div class="field" id="dueField"><label>${t('due_date')}</label><input type="date" name="due" value="${esc(d.due || '')}"></div>
       </div>
-      <div class="field"><label>${t('account_optional')}</label>${chips('accountId', accItems, d.accountId || '')}</div>
+      <div class="field"><label id="accLabel">${t('account_optional')}</label>${chips('accountId', accItems, defaultAccount)}</div>
+      <div class="field" id="remindField"><label>${t('remind_me')}</label><select name="remind">${[['', t('remind_default')], ['0', t('remind_same_day')], ['1', t('remind_1')], ['3', t('remind_3')], ['7', t('remind_7')]].map(([v, l]) => `<option value="${v}" ${String(d.remind ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label>${t('note')}</label><input name="note" value="${esc(d.note || '')}" maxlength="120"></div>
       <p class="hint">${t('ledger_rule')}</p>
       <div class="form-actions">
@@ -314,21 +330,32 @@ function openDebtForm(existing, personId) {
       </div>
     </form>`);
   const form = $('#debtForm', body);
-  const syncDue = () => { $('#dueField', form).style.display = ['gave', 'took'].includes(new FormData(form).get('type')) ? '' : 'none'; };
+  const syncDue = () => {
+    const ty = new FormData(form).get('type'), isLoan = ['gave', 'took'].includes(ty);
+    $('#dueField', form).style.display = isLoan ? '' : 'none'; $('#remindField', form).style.display = isLoan ? '' : 'none';
+    $('#accLabel', form).textContent = (ty === 'gave' || ty === 'paid_back') ? t('acc_from') : t('acc_to');
+  };
   form.addEventListener('change', syncDue); syncDue();
   form.addEventListener('submit', e => {
     e.preventDefault();
     const fd = new FormData(form);
     const amount = parseAmount(fd.get('amount'));
     if (!(amount > 0)) { toast(t('invalid_amount')); return; }
+    const t2 = fd.get('type');
+    let who = pid ? getPerson(pid) : db.people.find(x => x.name.toLowerCase() === String(fd.get('person') || '').trim().toLowerCase());
+    // Paying back more than is owed flips the balance to the other side: ask first.
+    if (t2 === 'got_back' || t2 === 'paid_back') {
+      const out = who ? personOutstanding(who.id, existing && existing.id) : { receivable: 0, payable: 0 };
+      const limit = t2 === 'got_back' ? out.receivable : out.payable;
+      if (amount > limit + 0.004 && !confirm(t('debt_over_confirm', { x: money(r2(amount - limit)), l: money(limit) }))) return;
+    }
     if (!pid) {
       const name = fd.get('person').trim();
-      let p = db.people.find(x => x.name.toLowerCase() === name.toLowerCase());
-      if (!p) { p = { id: uid(), name, phone: '', note: '', created: Date.now() }; db.people.push(p); }
+      let p = who;
+      if (!p) { p = { id: uid(), name, phone: String(fd.get('phone') || '').trim(), note: '', priority: 'normal', created: Date.now() }; db.people.push(p); }
       pid = p.id;
     }
-    const t2 = fd.get('type');
-    const data = { id: d.id || uid(), personId: pid, type: t2, amount, date: fd.get('date') || todayIso(), due: ['gave', 'took'].includes(t2) ? fd.get('due') : '', accountId: fd.get('accountId') || null, note: fd.get('note').trim(), created: d.created || Date.now() };
+    const data = { id: d.id || uid(), personId: pid, type: t2, amount, date: fd.get('date') || todayIso(), due: ['gave', 'took'].includes(t2) ? fd.get('due') : '', remind: ['gave', 'took'].includes(t2) ? fd.get('remind') : '', accountId: fd.get('accountId') || null, note: fd.get('note').trim(), created: d.created || Date.now() };
     if (existing) Object.assign(existing, data); else db.debts.push(data);
     closeSheet();
     afterChange(t('saved'));
@@ -344,7 +371,7 @@ function openLimitForm(categoryId) {
   const cat = getCategory(categoryId);
   const body = openSheet(isOverall ? t('overall_limit') : `${cat.icon} ${catName(cat)}`, `
     <form class="form" id="limitForm">
-      <label class="amount-field"><span>${esc(db.settings.currency)}</span><input name="limit" inputmode="decimal" placeholder="0" value="${current || ''}" autofocus aria-label="${t('limit_amount')}"></label>
+      <label class="amount-field"><span>${esc(db.settings.currency)}</span><input name="limit" inputmode="decimal" placeholder="0" value="${esc(current || '')}" autofocus aria-label="${t('limit_amount')}"></label>
       <div class="form-actions">
         ${current ? `<button type="button" class="btn ghost danger" id="limDel">${t('remove_limit')}</button>` : ''}
         <button class="btn primary" type="submit">${t('save')}</button>
@@ -367,9 +394,9 @@ function openGoalForm(existing) {
   const body = openSheet(existing ? t('edit') : t('add_goal'), `
     <form class="form" id="goalForm" autocomplete="off">
       <div class="field"><label>${t('goal_name')}</label><input name="name" required maxlength="40" value="${esc(g.name || '')}" placeholder="Laptop, Eid, Emergency fund" autofocus></div>
-      <label class="amount-field"><span>${esc(db.settings.currency)}</span><input name="target" inputmode="decimal" placeholder="${t('target')}" value="${g.target || ''}"></label>
-      <div class="field"><label>${t('deadline')}</label><input type="date" name="deadline" value="${g.deadline || ''}"></div>
-      <div class="field"><label>${t('color')}</label><div class="swatches">${COLORS.map(c => `<label><input type="radio" name="color" value="${c}" ${c === g.color ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
+      <label class="amount-field"><span>${esc(db.settings.currency)}</span><input name="target" inputmode="decimal" placeholder="${t('target')}" value="${esc(g.target || '')}"></label>
+      <div class="field"><label>${t('deadline')}</label><input type="date" name="deadline" value="${esc(g.deadline || '')}"></div>
+      <div class="field"><label>${t('color')}</label><div class="swatches">${COLORS.map(c => `<label><input type="radio" name="color" value="${esc(c)}" ${c === g.color ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
       <p class="hint">${t('goal_hint')}</p>
       <div class="form-actions">
         ${existing ? `<button type="button" class="btn ghost danger" id="gDel">${ICON.trash}${t('delete')}</button>` : ''}
@@ -393,7 +420,7 @@ function openGoalMoneyForm(goal, withdraw) {
   const body = openSheet(`${withdraw ? t('withdraw') : t('add_money')} · ${goal.name}`, `
     <form class="form" id="gmForm">
       <label class="amount-field"><span>${esc(db.settings.currency)}</span><input name="amount" inputmode="decimal" placeholder="0" autofocus></label>
-      <div class="field-row"><div class="field"><label>${t('date')}</label><input type="date" name="date" value="${todayIso()}"></div></div>
+      <div class="field-row"><div class="field"><label>${t('date')}</label><input type="date" name="date" value="${esc(todayIso())}"></div></div>
       <div class="field"><label>${t('note')}</label><input name="note" maxlength="80"></div>
       <div class="form-actions"><button class="btn primary" type="submit">${t('save')}</button></div>
     </form>`);
@@ -413,15 +440,15 @@ function openRecurringForm(existing) {
   let type = r.type;
   const body = openSheet(existing ? t('edit') : t('add_recurring'), `
     <form class="form" id="recForm" autocomplete="off">
-      <div class="seg" id="recType">${['expense', 'income'].map(k => `<button type="button" data-type="${k}" class="${k === type ? 'on' : ''}">${t(k)}</button>`).join('')}</div>
-      <label class="amount-field"><span>${esc(db.settings.currency)}</span><input name="amount" inputmode="decimal" placeholder="0" value="${r.amount || ''}" autofocus></label>
+      <div class="seg" id="recType">${['expense', 'income'].map(k => `<button type="button" data-type="${esc(k)}" class="${k === type ? 'on' : ''}">${t(k)}</button>`).join('')}</div>
+      <label class="amount-field"><span>${esc(db.settings.currency)}</span><input name="amount" inputmode="decimal" placeholder="0" value="${esc(r.amount || '')}" autofocus></label>
       <div class="field"><label>${t('title')}</label><input name="title" required maxlength="60" value="${esc(r.title || '')}" placeholder="${t('recurring_ex')}"></div>
       <div class="field" id="recCats"></div>
       <div class="field"><label>${t('account')}</label>${chips('accountId', accountChipItems(activeAccounts()), r.accountId || activeAccounts()[0]?.id)}</div>
       <div class="field"><label>${t('frequency')}</label>${chips('freq', ['daily', 'weekly', 'monthly', 'yearly'].map(k => ({ value: k, label: t(k) })), r.freq)}</div>
       <div class="field-row">
-        <div class="field"><label>${t('next_due')}</label><input type="date" name="next" value="${r.next}" required></div>
-        <div class="field"><label>${t('end_date')}</label><input type="date" name="end" value="${r.end || ''}"></div>
+        <div class="field"><label>${t('next_due')}</label><input type="date" name="next" value="${esc(r.next)}" required></div>
+        <div class="field"><label>${t('end_date')}</label><input type="date" name="end" value="${esc(r.end || '')}"></div>
       </div>
       <label class="switch-row"><span><b>${t('auto_record')}</b><small>${t('auto_hint')}</small></span><input type="checkbox" name="auto" ${r.auto ? 'checked' : ''}><i></i></label>
       <div class="form-actions">
@@ -448,6 +475,7 @@ function openRecurringForm(existing) {
     const amount = parseAmount(fd.get('amount'));
     if (!(amount > 0)) { toast(t('invalid_amount')); return; }
     const data = { type, amount, title: fd.get('title').trim(), categoryId: fd.get('categoryId'), accountId: fd.get('accountId'), freq: fd.get('freq'), next: fd.get('next'), end: fd.get('end'), auto: !!fd.get('auto'), paused: existing ? !!existing.paused : false };
+    data.anchor = existing && existing.anchor && existing.next === data.next ? existing.anchor : data.next;   // remembers the real start day
     if (existing) Object.assign(existing, data); else db.recurring.push(Object.assign({ id: uid() }, data));
     const added = runAutoRecurring();
     closeSheet(); afterChange(t('saved'));
@@ -466,8 +494,8 @@ function openCategoryForm(existing, kind) {
     <form class="form" id="catForm" autocomplete="off">
       ${existing ? '' : `<div class="field"><label>${t('type')}</label>${chips('kind', [{ value: 'expense', label: t('expense') }, { value: 'income', label: t('income') }], c.kind)}</div>`}
       <div class="field"><label>${t('category_name')}</label><input name="name" required maxlength="30" value="${esc(existing ? catName(c) : '')}" autofocus></div>
-      <div class="field"><label>${t('icon')}</label><div class="emoji-grid">${EMOJIS.map(e => `<label><input type="radio" name="icon" value="${e}" ${e === c.icon ? 'checked' : ''}><span>${e}</span></label>`).join('')}</div></div>
-      <div class="field"><label>${t('color')}</label><div class="swatches">${COLORS.map(col => `<label><input type="radio" name="color" value="${col}" ${col === c.color ? 'checked' : ''}><span style="background:${col}"></span></label>`).join('')}</div></div>
+      <div class="field"><label>${t('icon')}</label><div class="emoji-grid">${EMOJIS.map(e => `<label><input type="radio" name="icon" value="${esc(e)}" ${e === c.icon ? 'checked' : ''}><span>${e}</span></label>`).join('')}</div></div>
+      <div class="field"><label>${t('color')}</label><div class="swatches">${COLORS.map(col => `<label><input type="radio" name="color" value="${esc(col)}" ${col === c.color ? 'checked' : ''}><span style="background:${col}"></span></label>`).join('')}</div></div>
       <div class="form-actions">
         ${existing ? `<button type="button" class="btn ghost" id="cArch">${c.archived ? t('unarchive') : t('archive')}</button>` : ''}
         <button class="btn primary" type="submit">${t('save')}</button>

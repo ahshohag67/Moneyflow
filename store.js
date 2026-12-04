@@ -47,7 +47,7 @@ function freshDb() {
   DEFAULT_INCOME.forEach(([id, en, bn, icon], i) => cats.push({ id, name: en, nameBn: bn, icon, kind: 'income', color: COLORS[(i + 3) % COLORS.length], builtin: true, archived: false }));
   return {
     version: 2,
-    settings: { lang: 'bn', theme: 'system', currency: '৳', digits: 'latin', weekStart: 6, hideBalance: false, pin: null, lastBackup: null, googleClientId: '', drive: null },
+    settings: { lang: 'bn', theme: 'system', currency: '৳', digits: 'latin', weekStart: 6, hideBalance: false, hideMfs: false, pin: null, lastBackup: null },
     accounts: [
       { id: uid(), name: 'Cash', type: 'cash', opening: 0, color: COLORS[0], archived: false, created: Date.now() },
       { id: uid(), name: 'bKash', type: 'bkash', opening: 0, color: COLORS[3], archived: false, created: Date.now() + 1 }
@@ -62,17 +62,38 @@ function freshDb() {
   };
 }
 
+/** Round money to 2 decimals so 0.1 + 0.2 - 0.3 is exactly 0. */
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+
+/* These must come BEFORE loadDb() runs below (a "const" cannot be used before its line). */
+const SAFE_COLOR = /^#[0-9a-fA-F]{3,8}$/;
+const safeColor = (c, fallback) => (typeof c === 'string' && SAFE_COLOR.test(c)) ? c : (fallback || '#888888');
+const safeIcon = (i, fallback) => { const s = String(i == null ? '' : i).replace(/[<>&"'`\\]/g, '').trim().slice(0, 8); return s || fallback; };
+const safeCurrency = c => String(c == null ? '' : c).replace(/[<>&"'`\\]/g, '').trim().slice(0, 4) || '৳';
+
+let loadProblem = null; // set when saved data was damaged: {raw, key}
+let saveFailed = false;
+
 let db = loadDb();
 
 function loadDb() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return normalizeDb(JSON.parse(raw));
-  } catch (e) { console.warn('Could not load data', e); }
+  } catch (e) {
+    console.warn('Could not load data', e);
+    if (raw) {
+      // Keep the damaged text safe: the next save would otherwise overwrite it for ever.
+      loadProblem = { raw, key: null };
+      try { const key = STORAGE_KEY + '_corrupt_' + Date.now(); localStorage.setItem(key, raw); loadProblem.key = key; } catch (e2) { /* storage full: raw is still held in memory for download */ }
+    }
+  }
   return freshDb();
 }
 
 /** Fill in anything missing (e.g. data from an older version or a hand-edited backup). */
+
 function normalizeDb(data) {
   const base = freshDb();
   const out = Object.assign({}, base, data);
@@ -82,19 +103,30 @@ function normalizeDb(data) {
     if (!Array.isArray(out[k])) out[k] = base[k];
   });
   // make sure the built-in "fees" category exists (transfer charges use it)
+  // Stored colours / icons / currency end up inside HTML: keep only harmless values.
+  out.settings.currency = safeCurrency(out.settings.currency);
+  out.settings.hideMfs = out.settings.hideMfs === true;
+  out.people.forEach(p => { if (p && typeof p === 'object' && !['high', 'normal', 'low'].includes(p.priority)) p.priority = 'normal'; });
+  out.accounts.forEach((a, i) => { if (a && typeof a === 'object') { a.color = safeColor(a.color, COLORS[i % COLORS.length]); a.opening = Number.isFinite(Number(a.opening)) ? Number(a.opening) : 0; } });
+  out.categories.forEach((c, i) => { if (c && typeof c === 'object') { c.color = safeColor(c.color, COLORS[i % COLORS.length]); c.icon = safeIcon(c.icon, '📦'); } });
+  out.goals.forEach((g, i) => { if (g && typeof g === 'object') g.color = safeColor(g.color, COLORS[i % COLORS.length]); });
+  // a transfer charge can never be negative (that would create money)
+  out.transactions.forEach(x => { if (x && x.type === 'transfer' && !(Number(x.fee) >= 0)) x.fee = 0; });
   if (!out.categories.some(c => c.id === 'fees')) out.categories.push(base.categories.find(c => c.id === 'fees'));
   return out;
 }
 
-/** Save to the phone. `silent` = don't count as a change (used for backup bookkeeping). */
-function saveDb(silent) {
-  if (!silent && db.settings.drive) db.settings.drive.changed = Date.now();
+/** Save to the phone. Returns true if saved, false if not (storage full / blocked). */
+function saveDb() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-    if (!silent && typeof scheduleDriveBackup === 'function') scheduleDriveBackup();
+    if (saveFailed) { saveFailed = false; hideSaveError(); }
+    return true;
   } catch (e) {
     console.error(e);
-    alert('Storage is full or blocked — please download a backup.');
+    saveFailed = true;
+    showSaveError();
+    return false;
   }
 }
 
@@ -127,20 +159,24 @@ function parseIso(s) { const [y, m, d] = s.split('-').map(Number); return new Da
 function addDays(s, n) { const d = parseIso(s); d.setDate(d.getDate() + n); return isoDate(d); }
 function monthKey(s) { return s.slice(0, 7); }
 
-/** Move a date forward by one period, keeping the day of month where possible. */
-function nextDate(s, freq) {
+/** Move a date forward by one period. `anchor` is the original start date: a bill that began on the
+ *  31st stays on the 31st (or the last day of short months) instead of drifting to the 28th. */
+function nextDate(s, freq, anchor) {
   const d = parseIso(s);
+  const a = parseIso(anchor && isValidDate(anchor) ? anchor : s);
   if (freq === 'daily') d.setDate(d.getDate() + 1);
   else if (freq === 'weekly') d.setDate(d.getDate() + 7);
-  else if (freq === 'yearly') d.setFullYear(d.getFullYear() + 1);
-  else {
-    const day = d.getDate();
-    d.setDate(1); d.setMonth(d.getMonth() + 1);
-    const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    d.setDate(Math.min(day, last));
+  else if (freq === 'yearly') {
+    const y = d.getFullYear() + 1, m = a.getMonth();
+    d.setFullYear(y, m, Math.min(a.getDate(), new Date(y, m + 1, 0).getDate()));
+  } else {
+    const y = d.getFullYear(), m = d.getMonth() + 1;           // next month (Date handles December → January)
+    const last = new Date(y, m + 1, 0).getDate();
+    d.setFullYear(y, m, Math.min(a.getDate(), last));
   }
   return isoDate(d);
 }
+const nextRecurringDate = (r, from) => nextDate(from || r.next, r.freq, r.anchor || r.next);
 
 /** Start/end (inclusive ISO strings) for a named period. */
 function periodRange(period, ref) {
@@ -186,13 +222,14 @@ function accountMovements() {
 function accountBalance(id) {
   const a = getAccount(id);
   if (!a) return 0;
-  return accountMovements().reduce((s, m) => m.accountId === id ? s + m.amount : s, Number(a.opening) || 0);
+  return r2(accountMovements().reduce((s, m) => m.accountId === id ? s + m.amount : s, Number(a.opening) || 0));
 }
 
 function balancesByAccount() {
   const map = {};
   db.accounts.forEach(a => { map[a.id] = Number(a.opening) || 0; });
   accountMovements().forEach(m => { if (m.accountId in map) map[m.accountId] += m.amount; });
+  for (const k in map) map[k] = r2(map[k]);
   return map;
 }
 
@@ -207,6 +244,9 @@ function balanceGroups() {
     else if (a.type === 'savings') g.savings += v;
     else if (MOBILE_TYPES.includes(a.type)) g.mobile += v;
   });
+  for (const k in g) g[k] = r2(g[k]);
+  // Home shows only everyday money: savings are kept apart, and MFS can be hidden from Settings
+  g.shown = r2(g.total - g.savings - (db.settings.hideMfs ? g.mobile : 0));
   return g;
 }
 
@@ -229,12 +269,12 @@ function incomeLines(range) {
     .map(tx => ({ amount: Number(tx.amount) || 0, categoryId: tx.categoryId, date: tx.date, tx }));
 }
 
-const sum = lines => lines.reduce((s, l) => s + l.amount, 0);
+const sum = lines => r2(lines.reduce((s, l) => s + l.amount, 0));
 
 function totals(range) {
   const income = sum(incomeLines(range));
   const expense = sum(expenseLines(range));
-  return { income, expense, net: income - expense, rate: income > 0 ? Math.round((income - expense) / income * 100) : null };
+  return { income, expense, net: r2(income - expense), rate: income > 0 ? Math.round((income - expense) / income * 100) : null };
 }
 
 function spendingByCategory(range) {
@@ -245,25 +285,64 @@ function spendingByCategory(range) {
 
 /* ---------- ledger (দেনা-পাওনা) ---------- */
 
+/** Entries of one person, oldest first. */
+function personEntries(personId, excludeId) {
+  return db.debts.filter(d => d.personId === personId && d.id !== excludeId)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.created - b.created);
+}
+
+/** Walk the entries oldest-first and keep what is still unpaid, loan by loan.
+ *  receivable = loans I gave that are not yet paid back; payable = loans I took.
+ *  A repayment pays the OLDEST loan first. Anything extra turns into a balance on the other side,
+ *  so the total is always the same single net number as before. */
+function ledgerLots(personId, excludeId) {
+  const R = [], P = [];                       // lots: {orig, left, due}
+  const lot = (amount, due) => ({ orig: amount, left: amount, due: due || '' });
+  const pay = (queue, amount) => {            // reduce oldest lots, return what is left over
+    let rest = amount;
+    for (const l of queue) { if (rest <= 0) break; const x = Math.min(l.left, rest); l.left = r2(l.left - x); rest = r2(rest - x); }
+    while (queue.length && queue[0].left <= 0) queue.shift();
+    return rest;
+  };
+  for (const e of personEntries(personId, excludeId)) {
+    const a = r2(e.amount);
+    if (!(a > 0)) continue;
+    if (e.type === 'gave') { const rest = pay(P, a); if (rest > 0) R.push(lot(rest, e.due)); }
+    else if (e.type === 'took') { const rest = pay(R, a); if (rest > 0) P.push(lot(rest, e.due)); }
+    else if (e.type === 'got_back') { const rest = pay(R, a); if (rest > 0) P.push(lot(rest, '')); }
+    else if (e.type === 'paid_back') { const rest = pay(P, a); if (rest > 0) R.push(lot(rest, '')); }
+  }
+  return { R, P };
+}
+
+/** How much is still owed in each direction (optionally ignoring one entry, e.g. while editing it). */
+function personOutstanding(personId, excludeId) {
+  const { R, P } = ledgerLots(personId, excludeId);
+  const sumLeft = q => r2(q.reduce((s, l) => s + l.left, 0));
+  return { receivable: sumLeft(R), payable: sumLeft(P) };
+}
+
 function personSummary(personId) {
-  const entries = db.debts.filter(d => d.personId === personId).sort((a, b) => a.date.localeCompare(b.date) || a.created - b.created);
-  let gave = 0, took = 0, gotBack = 0, paidBack = 0, due = null;
+  const entries = personEntries(personId);
+  let gave = 0, took = 0, gotBack = 0, paidBack = 0;
   for (const e of entries) {
     const a = Number(e.amount) || 0;
     if (e.type === 'gave') gave += a;
     if (e.type === 'took') took += a;
     if (e.type === 'got_back') gotBack += a;
     if (e.type === 'paid_back') paidBack += a;
-    if (e.due && (e.type === 'gave' || e.type === 'took')) due = !due || e.due > due ? e.due : due;
   }
-  const net = (gave - gotBack) - (took - paidBack); // + they owe me, - I owe them
-  const repaid = gotBack + paidBack;
-  let status = 'paid';
-  if (Math.abs(net) > 0.004) {
-    status = repaid > 0 ? 'partial' : 'unpaid';
+  const { R, P } = ledgerLots(personId);
+  const open = R.length ? R : P;
+  const net = r2(R.reduce((s, l) => s + l.left, 0) - P.reduce((s, l) => s + l.left, 0)); // + they owe me, - I owe them
+  let status = 'paid', due = null;
+  if (net !== 0) {
+    const dues = open.map(l => l.due).filter(Boolean).sort();
+    due = dues[0] || null;                                   // earliest due date among loans still unpaid
+    status = open.some(l => l.left < l.orig) ? 'partial' : 'unpaid'; // partial = some loan only partly paid
     if (due && due < todayIso()) status = 'overdue';
   }
-  return { entries, net, status, due: Math.abs(net) > 0.004 ? due : null, gave, took, gotBack, paidBack };
+  return { entries, net, status, due, gave, took, gotBack, paidBack };
 }
 
 function ledgerTotals() {
@@ -272,7 +351,7 @@ function ledgerTotals() {
     const { net } = personSummary(p.id);
     if (net > 0) receivable += net; else payable -= net;
   });
-  return { receivable, payable };
+  return { receivable: r2(receivable), payable: r2(payable) };
 }
 
 function netWorth() {
@@ -316,7 +395,7 @@ function recordRecurring(r, date) {
 }
 
 function advanceRecurring(r) {
-  r.next = nextDate(r.next, r.freq);
+  r.next = nextRecurringDate(r);
   if (r.end && r.next > r.end) r.paused = true;
 }
 
@@ -410,4 +489,100 @@ function migrateFromOldApp() {
       tr.onerror = () => resolve(false);
     };
   });
+}
+
+
+/* ---------- backup validation (A7) ---------- */
+
+function isValidDate(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = parseIso(s);
+  return !isNaN(d) && isoDate(d) === s;
+}
+
+const SAFE_ID = /^[A-Za-z0-9_.:-]{1,80}$/;
+
+/** Returns the first problem found in a (normalized) database as {kind, n, field}, or null if it is sound. */
+function findDbProblem(d) {
+  const num = v => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v));
+  const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
+  const accIds = new Set(), catIds = new Set(), personIds = new Set();
+  for (let i = 0; i < d.accounts.length; i++) {
+    const a = d.accounts[i];
+    if (!isObj(a) || typeof a.id !== 'string' || !SAFE_ID.test(a.id)) return { kind: 'account', n: i + 1, field: 'id' };
+    if (accIds.has(a.id)) return { kind: 'account', n: i + 1, field: 'id (duplicate)' };
+    accIds.add(a.id);
+    if (typeof a.name !== 'string') return { kind: 'account', n: i + 1, field: 'name' };
+    if (a.opening !== undefined && !num(a.opening)) return { kind: 'account', n: i + 1, field: 'opening' };
+  }
+  for (let i = 0; i < d.categories.length; i++) {
+    const c = d.categories[i];
+    if (!isObj(c) || typeof c.id !== 'string' || !SAFE_ID.test(c.id)) return { kind: 'category', n: i + 1, field: 'id' };
+    if (c.kind !== 'income' && c.kind !== 'expense') return { kind: 'category', n: i + 1, field: 'kind' };
+    catIds.add(c.id);
+  }
+  for (let i = 0; i < d.people.length; i++) {
+    const p = d.people[i];
+    if (!isObj(p) || typeof p.id !== 'string' || !SAFE_ID.test(p.id) || typeof p.name !== 'string') return { kind: 'person', n: i + 1, field: 'id/name' };
+    personIds.add(p.id);
+  }
+  for (let i = 0; i < d.transactions.length; i++) {
+    const x = d.transactions[i], n = i + 1;
+    if (!isObj(x) || !SAFE_ID.test(String(x.id))) return { kind: 'tx', n, field: 'id' };
+    if (!['income', 'expense', 'transfer', 'adjust'].includes(x.type)) return { kind: 'tx', n, field: 'type' };
+    if (!num(x.amount) || Math.abs(Number(x.amount)) > MAX_AMOUNT || (x.type !== 'adjust' && !(Number(x.amount) > 0))) return { kind: 'tx', n, field: 'amount' };
+    if (!isValidDate(x.date)) return { kind: 'tx', n, field: 'date' };
+    if (!accIds.has(x.accountId)) return { kind: 'tx', n, field: 'account' };
+    if (x.type === 'transfer') {
+      if (!accIds.has(x.toAccountId) || x.toAccountId === x.accountId) return { kind: 'tx', n, field: 'toAccount' };
+      if (!(Number(x.fee) >= 0) || !num(x.fee || 0)) return { kind: 'tx', n, field: 'fee' };
+    } else if (x.type !== 'adjust' && !catIds.has(x.categoryId)) return { kind: 'tx', n, field: 'category' };
+  }
+  for (let i = 0; i < d.debts.length; i++) {
+    const x = d.debts[i], n = i + 1;
+    if (!isObj(x) || !SAFE_ID.test(String(x.id))) return { kind: 'debt', n, field: 'id' };
+    if (!personIds.has(x.personId)) return { kind: 'debt', n, field: 'person' };
+    if (!['gave', 'took', 'got_back', 'paid_back'].includes(x.type)) return { kind: 'debt', n, field: 'type' };
+    if (!num(x.amount) || !(Number(x.amount) > 0) || Number(x.amount) > MAX_AMOUNT) return { kind: 'debt', n, field: 'amount' };
+    if (!isValidDate(x.date)) return { kind: 'debt', n, field: 'date' };
+    if (x.due && !isValidDate(x.due)) return { kind: 'debt', n, field: 'due' };
+    if (x.accountId && !accIds.has(x.accountId)) return { kind: 'debt', n, field: 'account' };
+  }
+  for (let i = 0; i < d.goals.length; i++) {
+    const g = d.goals[i], n = i + 1;
+    if (!isObj(g) || !SAFE_ID.test(String(g.id)) || !num(g.target) || !Array.isArray(g.entries)) return { kind: 'goal', n, field: 'id/target/entries' };
+    for (const e of g.entries) if (!isObj(e) || !SAFE_ID.test(String(e.id)) || !num(e.amount) || !isValidDate(e.date)) return { kind: 'goal', n, field: 'entries' };
+  }
+  for (let i = 0; i < d.recurring.length; i++) {
+    const r = d.recurring[i], n = i + 1;
+    if (!isObj(r) || !SAFE_ID.test(String(r.id)) || !['income', 'expense'].includes(r.type)) return { kind: 'recurring', n, field: 'id/type' };
+    if (!num(r.amount) || !(Number(r.amount) > 0)) return { kind: 'recurring', n, field: 'amount' };
+    if (!['daily', 'weekly', 'monthly', 'yearly'].includes(r.freq)) return { kind: 'recurring', n, field: 'freq' };
+    if (!isValidDate(r.next) || (r.end && !isValidDate(r.end))) return { kind: 'recurring', n, field: 'date' };
+    if (!accIds.has(r.accountId) || !catIds.has(r.categoryId)) return { kind: 'recurring', n, field: 'account/category' };
+  }
+  return null;
+}
+
+/** Check a parsed backup file. Never changes anything.
+ *  Returns {ok:true, db, counts} or {ok:false, reason:'bad_file'|'newer'|'invalid', problem}. */
+function validateBackup(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, reason: 'bad_file' };
+  const version = data.version;
+  if (typeof version === 'number' && version > 2) return { ok: false, reason: 'newer' };
+  let next;
+  try {
+    if (version === 2) {
+      if (!Array.isArray(data.transactions)) return { ok: false, reason: 'bad_file' };
+      next = JSON.parse(JSON.stringify(data));
+    } else if (Array.isArray(data.transactions) && Array.isArray(data.accounts)) {
+      next = convertOldData(data);                       // backup from the first MoneyFlow version
+    } else return { ok: false, reason: 'bad_file' };
+    delete next.app; delete next.exportedAt;
+    next = normalizeDb(next);
+  } catch (e) { return { ok: false, reason: 'bad_file' }; }
+  const problem = findDbProblem(next);
+  if (problem) return { ok: false, reason: 'invalid', problem };
+  const dates = next.transactions.map(x => x.date).sort();
+  return { ok: true, db: next, counts: { accounts: next.accounts.length, transactions: next.transactions.length, people: next.people.length, debts: next.debts.length, from: dates[0] || '', to: dates[dates.length - 1] || '' } };
 }

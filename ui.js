@@ -54,6 +54,7 @@ function fmtMonth(key) {
 
 let sheetOnClose = null;
 
+let sheetReturnFocus = null;
 function openSheet(title, bodyHtml, onClose) {
   closeSheet(true);
   sheetOnClose = onClose || null;
@@ -68,6 +69,18 @@ function openSheet(title, bodyHtml, onClose) {
     </section>`;
   document.body.appendChild(wrap);
   document.body.classList.add('no-scroll');
+  sheetReturnFocus = document.activeElement;
+  ['.topbar', '#main', '.bottom-nav'].forEach(sel => { const n = $(sel); if (n) n.setAttribute('inert', ''); });   // keyboard/screen reader stay inside the popup
+  wrap.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); closeSheet(); return; }
+    if (e.key !== 'Tab') return;
+    const items = [...wrap.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(n => !n.disabled && n.offsetParent !== null);
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    else if (!wrap.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  });
   wrap.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
   requestAnimationFrame(() => wrap.classList.add('open'));
   const first = wrap.querySelector('[autofocus]');
@@ -79,13 +92,29 @@ function closeSheet(instant) {
   const wrap = $('.sheet-wrap');
   if (!wrap) return;
   document.body.classList.remove('no-scroll');
+  ['.topbar', '#main', '.bottom-nav'].forEach(sel => { const n = $(sel); if (n) n.removeAttribute('inert'); });
+  const back = sheetReturnFocus; sheetReturnFocus = null;
+  if (back && back.isConnected && typeof back.focus === 'function') setTimeout(() => { if (!$('.sheet-wrap:not(.closing)')) back.focus(); }, 0);
   const cb = sheetOnClose; sheetOnClose = null;
   if (instant) wrap.remove();
-  else { wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 220); }
+  else { wrap.classList.add('closing'); wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 220); }
   if (cb) cb();
 }
 
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+
+/* While a sheet is sliding away, ignore taps / Enter on it, so a quick second Save cannot add the same entry twice. */
+const inClosingSheet = e => e.target && e.target.closest && e.target.closest('.sheet-wrap.closing');
+document.addEventListener('submit', e => { if (inClosingSheet(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+document.addEventListener('click', e => { if (inClosingSheet(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+
+/* ---------- "not saved" warning (stays until a save works) ---------- */
+function showSaveError() {
+  let el = $('#saveError');
+  if (!el) { el = document.createElement('div'); el.id = 'saveError'; el.setAttribute('role', 'alert'); document.body.appendChild(el); }
+  el.innerHTML = `<span>⚠ ${esc(t('not_saved'))}</span><button id="saveErrBackup">${esc(t('backup'))}</button>`;
+}
+function hideSaveError() { const el = $('#saveError'); if (el) el.remove(); }
 
 /* ---------- toast ---------- */
 
@@ -126,12 +155,13 @@ function barChart(rows) {
   const max = Math.max(1, ...rows.flatMap(r => [r.a, r.b]));
   const w = 300, h = 140, pad = 18, gw = (w - 10) / rows.length;
   const bw = Math.min(14, gw / 3);
+  const small = rows.length > 8;
   const bars = rows.map((r, i) => {
     const x = 5 + i * gw + gw / 2;
     const ha = r.a / max * (h - pad - 8), hb = r.b / max * (h - pad - 8);
     return `<rect x="${x - bw - 1}" y="${h - pad - ha}" width="${bw}" height="${Math.max(ha, 0)}" rx="3" fill="var(--income)"><title>${esc(r.label)}: ${money(r.a)}</title></rect>
       <rect x="${x + 1}" y="${h - pad - hb}" width="${bw}" height="${Math.max(hb, 0)}" rx="3" fill="var(--expense)"><title>${esc(r.label)}: ${money(r.b)}</title></rect>
-      <text x="${x}" y="${h - 4}" text-anchor="middle" class="bar-label">${esc(r.label)}</text>`;
+      <text x="${x}" y="${h - 4}" text-anchor="middle" class="bar-label${small ? ' sm' : ''}">${esc(r.label)}</text>`;
   }).join('');
   return `<svg class="bars" viewBox="0 0 ${w} ${h}" role="img"><line x1="0" x2="${w}" y1="${h - pad}" y2="${h - pad}" stroke="var(--line)"/>${bars}</svg>`;
 }

@@ -458,13 +458,16 @@ input[type="date"] { min-height: 46px; }
 .card.list + .card.list, .card.list + .card, .donut-card + .card.list { margin-top: 10px; }
 .set-row.switch-row > span { flex-direction: row; }
 
-/* smart + drive */
+/* smart */
 .suggest-note { color: var(--accent-text) !important; }
 .forecast { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .forecast b { font-family: var(--serif); font-size: 1.3rem; }
-.drive-card { display: flex; flex-direction: column; gap: 12px; }
-.drive-card .hint { margin: 0; }
-.google-btn .g { width: 24px; height: 24px; border-radius: 999px; background: #fff; color: #4285f4; font-weight: 700; display: grid; place-items: center; font-family: Arial, sans-serif; font-size: .85rem; }
-.client-row { display: flex; gap: 8px; margin-top: 8px; }
-.client-row input { flex: 1; min-width: 0; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); padding: 0 12px; font-size: .8rem; }
 #toast { border-radius: 18px; }
+
+/* not-saved warning */
+#saveError { position: fixed; top: 0; left: 0; right: 0; z-index: 90; display: flex; align-items: center; justify-content: center; gap: 12px; padding: calc(8px + env(safe-area-inset-top)) 14px 8px; background: var(--danger); color: var(--accent-ink); font-size: .9rem; }
+#saveError button { background: var(--accent-ink); color: var(--text); border-radius: 999px; padding: 4px 12px; font-size: .82rem; }
+.bar-label.sm { font-size: 7.5px; } .more-btn { width: 100%; margin: 14px 0 4px; }
+
+/* import preview list */
+.plain-list { margin: 8px 0; padding-left: 18px; line-height: 1.6; }

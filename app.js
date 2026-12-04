@@ -61,8 +61,8 @@ document.addEventListener('click', e => {
     if (tx) tx.type === 'adjust' ? openAdjustDetail(tx) : openTxForm(tx);
     return;
   }
-  if (d.driveSync) { driveSyncTap(); return; }
   if (d.debt) { const de = byId(db.debts, d.debt); if (de) openDebtForm(de); return; }
+  if (d.more) { ui.pageLimit[d.more] = (ui.pageLimit[d.more] || PAGE) + PAGE; render(); return; }
   if (d.period) { ui.period = d.period; render(); return; }
   if (d.ftype) { ui.filters.type = d.ftype; render(); return; }
   if (d.rmode) { ui.reportMode = d.rmode; render(); return; }
@@ -71,7 +71,7 @@ document.addEventListener('click', e => {
   if (d.cmonth) { ui.calMonth = d.cmonth; ui.calDay = null; render(); return; }
   if (d.day) { ui.calDay = d.day; render(); return; }
   if ('limit' in d) { openLimitForm(d.limit || null); return; }
-  if (d.debtType) { openDebtForm(null, id); setTimeout(() => { const r = $(`.sheet input[name="type"][value="${d.debtType}"]`); if (r) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); } }, 0); return; }
+  if (d.debtType) { openDebtForm(null, id); setTimeout(() => { const r = $(`.sheet input[name="type"][value="${esc(d.debtType)}"]`); if (r) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); } }, 0); return; }
   if (d.goalAdd) { openGoalMoneyForm(byId(db.goals, d.goalAdd), false); return; }
   if (d.goalWd) { openGoalMoneyForm(byId(db.goals, d.goalWd), true); return; }
   if (d.goalEdit) { openGoalForm(byId(db.goals, d.goalEdit)); return; }
@@ -91,6 +91,8 @@ document.addEventListener('click', e => {
 
   switch (d.action) {
     case 'debt': openDebtForm(); return;
+    case 'debt-gave': openDebtForm(null, null, 'gave'); return;
+    case 'debt-took': openDebtForm(null, null, 'took'); return;
     case 'person': openPersonForm(); return;
     case 'edit-person': openPersonForm(getPerson(id)); return;
     case 'add-account': openAccountForm(); return;
@@ -113,16 +115,11 @@ document.addEventListener('click', e => {
     case 'langBtn': db.settings.lang = LANG === 'bn' ? 'en' : 'bn'; setLang(db.settings.lang); afterChange(); return;
     case 'themeBtn': db.settings.theme = effectiveTheme() === 'dark' ? 'light' : 'dark'; applyTheme(); afterChange(); return;
     case 'clearFilters': ui.filters = { q: '', type: 'all', account: '', category: '', range: 'all', sort: 'newest' }; render(); return;
-    case 'doBackup': downloadBackup(); return;
+    case 'doBackup': case 'saveErrBackup': downloadBackup(); return;
     case 'doCsv': exportCsv(); return;
     case 'doStatement': printStatement(null); return;
-    case 'doReset': if (confirm(t('reset_confirm'))) { const keep = db.settings; db = freshDb(); db.settings = Object.assign(db.settings, { lang: keep.lang, theme: keep.theme, googleClientId: keep.googleClientId }); afterChange(t('deleted')); location.hash = '#home'; } return;
-    case 'pinBtn': db.settings.pin ? (db.settings.pin = null, afterChange(t('saved'))) : openPinSetup(); return;
-    case 'driveIn': driveConnect(); return;
-    case 'driveNow': driveSyncTap(); return;
-    case 'driveRestore': openDriveBackups(); return;
-    case 'driveOut': if (confirm(t('drive_logout') + '?')) driveDisconnect(); return;
-    case 'saveClientId': db.settings.googleClientId = ($('#clientId').value || '').trim(); afterChange(t('saved')); preloadGis(); return;
+    case 'doReset': if (confirm(t('reset_confirm'))) { const keep = db.settings; db = freshDb(); db.settings = Object.assign(db.settings, { lang: keep.lang, theme: keep.theme }); afterChange(t('deleted')); location.hash = '#home'; } return;
+    case 'pinBtn': db.settings.pin ? openPinRemove() : openPinSetup(); return;
     case 'installBtn': window.deferredInstall.prompt(); window.deferredInstall = null; return;
   }
 
@@ -144,9 +141,11 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const map = { fRange: 'range', fAccount: 'account', fCategory: 'category', fSort: 'sort' };
   if (map[e.target.id]) { ui.filters[map[e.target.id]] = e.target.value; render(); return; }
+  if (e.target.id === 'hideMfs') { db.settings.hideMfs = e.target.checked; afterChange(); }
   if (e.target.id === 'hideBal') { db.settings.hideBalance = e.target.checked; afterChange(); }
   if (e.target.id === 'currency') { db.settings.currency = e.target.value.trim() || '৳'; afterChange(t('saved')); }
   if (e.target.id === 'restoreFile' && e.target.files[0]) restoreBackup(e.target.files[0]);
+  if (e.target.id === 'importCsv' && e.target.files[0]) { importCsvFile(e.target.files[0]); e.target.value = ''; }
 });
 
 /* ---------- backup / export ---------- */
@@ -160,49 +159,108 @@ function downloadFile(name, content, type) {
 }
 
 function downloadBackup() {
-  db.settings.lastBackup = Date.now();
-  saveDb();
-  const data = Object.assign({ app: 'MoneyFlow', exportedAt: new Date().toISOString() }, db);
+  // the PIN is not written into the file
+  const data = Object.assign({ app: 'MoneyFlow', exportedAt: new Date().toISOString() }, db, { settings: Object.assign({}, db.settings, { pin: null }) });
   downloadFile(`moneyflow-backup-${todayIso()}.json`, JSON.stringify(data, null, 2), 'application/json');
+  if (!saveFailed) { db.settings.lastBackup = Date.now(); saveDb(); }   // noted only after the download was started
   render();
 }
 
-/** Put backup data (new or old MoneyFlow format) in place, keeping this phone's Google settings. */
-function applyRestoredData(data) {
-  let next;
-  if (data && data.version === 2 && Array.isArray(data.transactions)) next = JSON.parse(JSON.stringify(data));
-  else if (data && Array.isArray(data.transactions) && Array.isArray(data.accounts)) next = convertOldData(data); // old MoneyFlow backup
-  else throw new Error('format');
-  delete next.app; delete next.exportedAt;
-  const keep = { googleClientId: db.settings.googleClientId, drive: db.settings.drive };
-  replaceDb(next);
-  Object.assign(db.settings, keep);
-  saveDb();
+/** Put an already-checked backup in place. Returns false (and changes nothing) if it could not be saved. */
+function applyRestoredData(next) {
+  const previous = db;
+  next.settings.pin = previous.settings.pin;        // restoring never changes this phone's PIN
+  db = next;
+  if (!saveDb()) {                                  // could not write: go back to what we had
+    db = previous; saveFailed = false; hideSaveError();
+    return false;
+  }
   setLang(db.settings.lang); applyTheme();
+  return true;
+}
+
+function showRestoreProblem(text) {
+  openSheet(t('restore_problem_title'), `<p>${esc(text)}</p><p class="hint">${esc(t('restore_untouched'))}</p>`);
+}
+
+function restoreProblemText(v) {
+  if (v.reason === 'newer') return t('restore_newer');
+  if (v.reason === 'invalid') {
+    const p = v.problem;
+    return t('restore_invalid', { w: t('v_' + p.kind) + ' #' + num(p.n, 0), f: p.field });
+  }
+  return t('bad_file');
 }
 
 async function restoreBackup(file) {
   try {
-    const data = JSON.parse(await file.text());
-    if (!data || !Array.isArray(data.transactions)) throw new Error('format');
-    if (!confirm(t('restore_confirm'))) return;
-    applyRestoredData(data);
+    let data;
+    try { data = JSON.parse(await file.text()); } catch (e) { showRestoreProblem(t('bad_file')); return; }
+    const v = validateBackup(data);
+    if (!v.ok) { showRestoreProblem(restoreProblemText(v)); return; }
+    const c = v.counts;
+    const cur = { t: db.transactions.length, a: db.accounts.length };
+    const msg = t('restore_preview', { a: num(c.accounts, 0), t: num(c.transactions, 0), p: num(c.people, 0), d: num(c.debts, 0), r: c.from ? fmtDate(c.from, true) + ' – ' + fmtDate(c.to, true) : '—', ca: num(cur.a, 0), ct: num(cur.t, 0) });
+    if (!confirm(msg)) return;
+    // safety copy of what is on the phone now, before anything is replaced
+    if (db.transactions.length || db.debts.length) {
+      const old = Object.assign({ app: 'MoneyFlow', exportedAt: new Date().toISOString() }, db, { settings: Object.assign({}, db.settings, { pin: null }) });
+      downloadFile(`moneyflow-before-restore-${todayIso()}.json`, JSON.stringify(old, null, 2), 'application/json');
+    }
+    if (!applyRestoredData(v.db)) { toast(t('save_failed')); return; }
     render();
     toast(t('restored'));
   } catch (err) {
-    toast(t('bad_file'));
+    showRestoreProblem(t('bad_file'));
   } finally {
     const inp = $('#restoreFile'); if (inp) inp.value = '';
   }
 }
 
 function exportCsv() {
-  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  // A cell starting with = + - @ can run as a formula in Excel/Sheets: put a ' in front of text cells (numbers are left alone).
+  const q = v => { let s = String(v ?? ''); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
   const head = ['Date', 'Type', 'Amount', 'Fee', 'Title', 'Category', 'Account', 'To account', 'Note'];
   const rows = sortedTx(db.transactions).map(x => [x.date, x.type, x.amount, x.fee || '', x.title, x.categoryId ? catName(getCategory(x.categoryId)) : '', getAccount(x.accountId)?.name, x.toAccountId ? getAccount(x.toAccountId)?.name : '', x.note]);
   const ledger = db.debts.map(d => [d.date, 'ledger:' + d.type, d.amount, '', getPerson(d.personId)?.name, '', d.accountId ? getAccount(d.accountId)?.name : '', '', d.note]);
   const csv = '﻿' + [head].concat(rows, ledger).map(r => r.map(q).join(',')).join('\n'); // BOM so Excel shows Bangla
   downloadFile(`moneyflow-${todayIso()}.csv`, csv, 'text/csv;charset=utf-8');
+}
+
+/** CSV import: read → preview (what will be added / skipped) → confirm → add, with Undo. */
+function importCsvFile(file) {
+  if (file.size > 20 * 1024 * 1024) { toast(t('imp_too_big')); return; }
+  const reader = new FileReader();
+  reader.onerror = () => toast(t('imp_unreadable'));
+  reader.onload = () => {
+    let plan;
+    try {
+      const bytes = new Uint8Array(reader.result);
+      plan = looksLikeSqlite(bytes) ? planCashew(sqliteTables(bytes)) : planImport(parseCsv(new TextDecoder('utf-8').decode(bytes)));
+    } catch (e) { console.error(e); toast(t('imp_unreadable')); return; }
+    if (plan.problem) { openSheet(t('import_csv'), `<p>${esc(t(plan.problem === 'empty' ? 'imp_empty' : plan.problem === 'notcashew' ? 'imp_not_cashew' : 'imp_columns'))}</p>`); return; }
+    const total = plan.items.length + (plan.ledger ? plan.ledger.length : 0);
+    const skipText = plan.skipped.length ? `<p class="hint">${esc(t('imp_skipped', { n: num(plan.skipped.length, 0), l: plan.skipped.slice(0, 5).map(s => s.line).join(', ') }))}</p>` : '';
+    const body = openSheet(t('import_csv'), `
+      <p><b>${esc(t('imp_will_add', { n: num(total, 0) }))}</b></p>
+      <ul class="plain-list">
+        <li>${esc(t('imp_duplicates', { n: num(plan.duplicates, 0) }))}</li>
+        ${plan.newAccounts.length ? `<li>${esc(t('imp_new_accounts', { x: plan.newAccounts.join(', ') }))}</li>` : ''}
+        ${plan.ledger && plan.ledger.length ? `<li>${esc(t('imp_loans', { n: num(plan.ledger.length, 0) }))}</li>` : ''}
+        ${(plan.people || []).map(p => `<li>${esc(p.name)}: ${p.net === 0 ? esc(t('settled')) : esc((p.net > 0 ? t('they_owe') : t('i_owe')) + ' ' + money(Math.abs(p.net)))}</li>`).join('')}
+        ${plan.newCategories.length ? `<li>${esc(t('imp_new_categories', { x: plan.newCategories.map(c => c.name).join(', ') }))}</li>` : ''}
+      </ul>${skipText}<p class="hint">${esc(t('imp_note'))}</p>
+      <div class="form-actions"><button class="btn primary" id="impGo" ${total ? '' : 'disabled'}>${esc(t('imp_go'))}</button></div>`);
+    $('#impGo', body).onclick = () => {
+      const before = JSON.stringify(db);
+      const added = applyImport(plan);
+      closeSheet();
+      if (!saveDb()) { db = normalizeDb(JSON.parse(before)); render(); toast(t('save_failed')); return; }
+      render();
+      toast(t('imp_done', { n: num(added, 0) }), { label: t('undo'), run: () => { db = normalizeDb(JSON.parse(before)); afterChange(t('imp_undone')); } });
+    };
+  };
+  reader.readAsArrayBuffer(file);
 }
 
 /** Monthly statement (or one account's statement) → print dialog, where "Save as PDF" works. */
@@ -254,6 +312,38 @@ function openPinSetup() {
   });
 }
 
+/* Wrong-PIN limit: 5 wrong tries → wait 30 s, then longer. Saved on the phone so closing the app does not reset it. */
+const PIN_FAIL_KEY = 'moneyflow_pinfail';
+function pinState() { try { return JSON.parse(localStorage.getItem(PIN_FAIL_KEY)) || { fails: 0, until: 0 }; } catch (e) { return { fails: 0, until: 0 }; } }
+function pinSave(st) { try { localStorage.setItem(PIN_FAIL_KEY, JSON.stringify(st)); } catch (e) { /* ignore */ } }
+function pinWaitSeconds() { return Math.max(0, Math.ceil((pinState().until - Date.now()) / 1000)); }
+function pinWrong() {
+  const st = pinState(); st.fails++;
+  if (st.fails % 5 === 0) st.until = Date.now() + Math.min(900, 30 * 2 ** (st.fails / 5 - 1)) * 1000;
+  pinSave(st);
+}
+function pinRight() { try { localStorage.removeItem(PIN_FAIL_KEY); } catch (e) { /* ignore */ } }
+/** true = correct PIN. Counts wrong tries. Returns null while waiting. */
+async function checkPin(value) {
+  if (pinWaitSeconds() > 0) return null;
+  if (await hashPin(value) === db.settings.pin) { pinRight(); return true; }
+  pinWrong();
+  return false;
+}
+function pinMessage(ok) { const w = pinWaitSeconds(); return w > 0 ? t('pin_wait', { s: num(w, 0) }) : (ok === false ? t('wrong_pin') : ''); }
+
+function openPinRemove() {
+  const body = openSheet(t('pin_remove_title'), `
+    <form class="form" id="pinRmForm"><div class="field"><label>${t('pin_remove_ask')}</label><input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autofocus class="pin-input"><small class="lock-err"></small></div>
+    <div class="form-actions"><button class="btn primary">${t('remove_pin')}</button></div></form>`);
+  $('#pinRmForm', body).addEventListener('submit', async e => {
+    e.preventDefault();
+    const inp = e.target.pin, res = await checkPin(inp.value);
+    if (res === true) { db.settings.pin = null; closeSheet(); afterChange(t('saved')); }
+    else { $('.lock-err', body).textContent = pinMessage(res); inp.value = ''; }
+  });
+}
+
 function showLock() {
   return new Promise(resolve => {
     const el = document.createElement('div');
@@ -261,14 +351,24 @@ function showLock() {
     el.innerHTML = `<div class="lock-box">${ICON.leaf}<h1>MoneyFlow</h1><p>${t('enter_pin')}</p>
       <input inputmode="numeric" maxlength="4" class="pin-input" autofocus aria-label="${t('enter_pin')}"><small class="lock-err"></small></div>`;
     document.body.appendChild(el);
-    const inp = $('input', el);
+    const inp = $('input', el), err = $('.lock-err', el);
     setTimeout(() => inp.focus(), 50);
+    const tick = setInterval(() => { err.textContent = pinMessage(); }, 1000);
+    err.textContent = pinMessage();
     inp.addEventListener('input', async () => {
       if (inp.value.length < 4) return;
-      if (await hashPin(inp.value) === db.settings.pin) { el.remove(); resolve(); }
-      else { $('.lock-err', el).textContent = t('wrong_pin'); inp.value = ''; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 400); }
+      const res = await checkPin(inp.value);
+      if (res === true) { clearInterval(tick); el.remove(); resolve(); }
+      else { err.textContent = pinMessage(res); inp.value = ''; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 400); }
     });
   });
+}
+
+/** Shown when saved data could not be read: the damaged text was kept, and can be downloaded. */
+function showCorruptNotice() {
+  const body = openSheet(t('corrupt_title'), `<p>${esc(t('corrupt_body'))}</p>
+    <div class="form-actions"><button class="btn primary" id="corruptDl">${esc(t('corrupt_download'))}</button></div>`);
+  $('#corruptDl', body).onclick = () => downloadFile(`moneyflow-damaged-${todayIso()}.txt`, loadProblem.raw, 'text/plain');
 }
 
 /* ---------- start ---------- */
@@ -282,19 +382,33 @@ async function start() {
   $('#langBtn').insertAdjacentHTML('afterbegin', ICON.globe);
   $$('.bottom-nav [data-icon]').forEach(el => { el.innerHTML = ICON[el.dataset.icon]; });
   $('#fab').innerHTML = ICON.plus;
-  preloadGis();
   if (db.settings.pin) await showLock();
   const added = runAutoRecurring();
   window.addEventListener('hashchange', () => { closeSheet(true); render(); window.scrollTo(0, 0); });
   render();
+  if (loadProblem) showCorruptNotice();
   if (migrated) toast(t('migrated'));
   else if (added) toast(num(added, 0) + ' ' + t('auto_added'));
 }
 
+/* Two tabs/windows open at once: when the other one saves, take its newest data so this one never overwrites it with old data. */
+window.addEventListener('storage', e => {
+  if (e.key !== STORAGE_KEY || !e.newValue) return;
+  try {
+    db = normalizeDb(JSON.parse(e.newValue));
+    closeSheet(true); setLang(db.settings.lang); applyTheme(); render();
+    toast(t('tab_synced'));
+  } catch (err) { console.warn('Could not read the other tab\'s data', err); }
+});
+
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.deferredInstall = e; });
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) toast(t('app_updated'), { label: t('reload'), run: () => location.reload() }); });   // a new version took over
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
 
 start();
+// Ask the browser not to wipe our data when the phone is low on space (it may say no; nothing breaks).
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* ignore */ }

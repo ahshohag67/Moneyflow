@@ -115,11 +115,11 @@ function forecastMonthEnd() {
     let d = r.next, guard = 0;
     while (d <= end && guard++ < 62) {
       if (d > today && (!r.end || d <= r.end)) recurringNet += r.type === 'income' ? r.amount : -r.amount;
-      d = nextDate(d, r.freq);
+      d = nextRecurringDate(r, d);
     }
   });
   const spend = Math.round(pace * left);
-  const balance = balanceGroups().total - spend + recurringNet;
+  const balance = balanceGroups().shown - spend + recurringNet;
   return { balance, spend, recurringNet, left };
 }
 

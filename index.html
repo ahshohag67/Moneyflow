@@ -8,7 +8,7 @@
   <title>MoneyFlow</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600&family=Delius&family=Hind+Siliguri:wght@400;500;600&family=Noto+Serif+Bengali:wght@500;600&display=swap" rel="stylesheet">
@@ -36,12 +36,13 @@
     <a href="#more" data-nav="more"><i data-icon="grid"></i><span data-label="nav_more"></span></a>
   </nav>
 
-  <!-- Load order matters: translations → data → helpers → smart → drive → forms → pages → app -->
+  <!-- Load order matters: translations → data → helpers → smart → forms → pages → app -->
   <script src="i18n.js"></script>
   <script src="store.js"></script>
   <script src="ui.js"></script>
   <script src="smart.js"></script>
-  <script src="drive.js"></script>
+  <script src="import.js"></script>
+  <script src="cashew.js"></script>
   <script src="forms.js"></script>
   <script src="pages.js"></script>
   <script src="app.js"></script>
