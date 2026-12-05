@@ -62,7 +62,7 @@ function freshDb() {
   DEFAULT_INCOME.forEach(([id, en, bn, icon], i) => cats.push({ id, name: en, nameBn: bn, icon, kind: 'income', color: COLORS[(i + 3) % COLORS.length], builtin: true, archived: false }));
   return {
     version: 2,
-    settings: { lang: 'en', theme: 'system', motion: 'on', currency: '৳', digits: 'latin', weekStart: 6, hide: { home: false, accounts: false, ledger: false, history: false, reports: false }, pin: null, lastBackup: null },
+    settings: { lang: 'en', theme: 'sepia', motion: 'on', currency: '৳', digits: 'latin', weekStart: 6, hide: { home: false, accounts: false, ledger: false, history: false, reports: false }, pin: null, lastBackup: null },
     accounts: [
       { id: uid(), name: 'Cash', type: 'cash', opening: 0, color: COLORS[0], archived: false, created: Date.now() },
       { id: uid(), name: 'bKash', type: 'bkash', opening: 0, color: COLORS[3], archived: false, created: Date.now() + 1 }
@@ -88,10 +88,11 @@ const safeCurrency = c => String(c == null ? '' : c).replace(/[<>&"'`\\]/g, '').
 
 /* Themes (colors live in style.css). kind is used for the sun/moon button and the browser bar color. */
 const THEMES = {
-  night: { kind: 'dark', bg: '#1c1f1b', ac: '#a8ba98' }, black: { kind: 'dark', bg: '#000000', ac: '#b3c5a2' }, 'morrow-dark': { kind: 'dark', bg: '#171c19', ac: '#c4d5a7' },
-  paper: { kind: 'light', bg: '#f6f1e7', ac: '#6b7d62' }, sepia: { kind: 'light', bg: '#efe5d3', ac: '#85704f' }, mist: { kind: 'light', bg: '#eef2f1', ac: '#5f8f88' }, 'morrow-light': { kind: 'light', bg: '#f1eee5', ac: '#58754e' }
+  sepia: { kind: 'light', bg: '#efe5d3', ac: '#85704f' }, night: { kind: 'dark', bg: '#1b1b1a', ac: '#d8d1c0' },
+  black: { kind: 'dark', bg: '#000000', ac: '#b3c5a2' }, 'morrow-dark': { kind: 'dark', bg: '#171c19', ac: '#c4d5a7' },
+  paper: { kind: 'light', bg: '#f6f1e7', ac: '#64755c' }, mist: { kind: 'light', bg: '#eef2f1', ac: '#5f8f88' }, 'morrow-light': { kind: 'light', bg: '#f1eee5', ac: '#58754e' }
 };
-const THEME_OPPOSITE = { night: 'paper', black: 'paper', 'morrow-dark': 'morrow-light', paper: 'night', sepia: 'night', mist: 'night', 'morrow-light': 'morrow-dark' };
+const THEME_OPPOSITE = { sepia: 'night', night: 'sepia', black: 'sepia', 'morrow-dark': 'morrow-light', paper: 'night', mist: 'night', 'morrow-light': 'morrow-dark' };
 
 let loadProblem = null; // set when saved data was damaged: {raw, key}
 let saveFailed = false;
@@ -161,7 +162,7 @@ function normalizeDb(data) {
   out.settings.hide = {}; HIDE_PLACES.forEach(k => { out.settings.hide[k] = k in hh ? hh[k] === true : oldHide; });
   delete out.settings.hideBalance; delete out.settings.hideMfs;
   out.accounts.forEach(a => { if (a && typeof a === 'object') { a.hideHome = a.hideHome === true || (oldMfs && MOBILE_TYPES.includes(a.type)); if (!ACCOUNT_TYPES.includes(a.type)) a.type = 'other'; } });
-  const oldTheme = { dark: 'night', light: 'paper' };
+  const oldTheme = { dark: 'night', light: 'sepia' };
   if (oldTheme[out.settings.theme]) out.settings.theme = oldTheme[out.settings.theme];                  // old two-theme app
   if (out.settings.theme !== 'system' && !THEMES[out.settings.theme]) out.settings.theme = 'system';
   out.settings.motion = out.settings.motion === 'off' ? 'off' : 'on';

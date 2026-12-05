@@ -1,36 +1,70 @@
-/* MoneyFlow — styles
- * Theme follows ahshohag67.blogspot.com: deep olive-charcoal, cream text,
- * sage-green accent, serif headings, rounded pills, letter-spaced small caps.
+/* MoneyFlow — styles (ClayFlow design: claymorphism, from the Design Notebook v1.0)
+ * Two Notebook themes: sepia (default) and night. Five more themes use the same clay design
+ * with their own colours. No header bar: every screen starts with its own big title.
+ *
+ * Token names (kept so the app code never changes):
+ *   --bg page · --surface raised card · --surface-2 sunken (inputs, bars) · --text · --muted · --faint
+ *   --accent primary (buttons, active) · --accent-deep (2nd colour of the hero card) · --accent-ink text on primary
+ *   --income · --expense (warm accent, bars) · --warn · --danger
+ *   --cd clay dark shadow · --ch clay highlight · --mini translucent box on the hero card
  */
 
 /* ---------- theme tokens ---------- */
 :root {
   --serif: 'Lora', 'Noto Serif Bengali', Georgia, serif;
   --ui: 'Delius', 'Hind Siliguri', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --radius: 22px;
+  --radius: 26px;
   --radius-sm: 14px;
   --nav-h: 68px;
 }
-/* Themes from the Project Notebook: night (default), black (OLED), paper, sepia, mist, morrow-dark, morrow-light */
-[data-theme="night"], :root {
-  --bg: #1c1f1b;
-  --bg-glow: #3a4333;
-  --surface: #252923;
-  --surface-2: #333d2f;
-  --line: #383c33;
+
+/* 1 · Sepia — Notebook (default, light) */
+[data-theme="sepia"], :root {
+  --bg: #efe5d3;
+  --bg-glow: rgba(170, 110, 60, .16);
+  --surface: #f6eddf;
+  --surface-2: #e5d8c3;
+  --line: #d8c8b0;
+  --text: #352e25;
+  --muted: #7a6b5a;
+  --faint: #9a8a76;
+  --accent: #85704f;
+  --accent-deep: #6d5a3d;
+  --accent-ink: #f6eddf;
+  --accent-text: #6d5a3d;
+  --income: #6d5a3d;
+  --expense: #a26b45;
+  --warn: #a26b45;
+  --danger: #b85e51;
+  --cd: #cbb99d;
+  --ch: #fbf3e6;
+  --mini: rgba(255, 255, 255, .2);
+  color-scheme: light;
+}
+/* 2 · Night — Notebook (dark, neutral warm grey) */
+[data-theme="night"] {
+  --bg: #1b1b1a;
+  --bg-glow: rgba(214, 166, 114, .10);
+  --surface: #242422;
+  --surface-2: #252523;
+  --line: #383835;
   --text: #e8e2d4;
   --muted: #aeada0;
   --faint: #8a897c;
-  --accent: #a8ba98;
-  --accent-ink: #1f241c;
-  --accent-text: #c3d2b4;
-  --income: #9fc78a;
-  --expense: #e3a08b;
+  --accent: #d8d1c0;
+  --accent-deep: #ece7d9;
+  --accent-ink: #1b1b1a;
+  --accent-text: #ece7d9;
+  --income: #ece7d9;
+  --expense: #d6a672;
   --warn: #d6a672;
   --danger: #d8897b;
-  --shadow: 0 10px 30px -12px rgba(0,0,0,.55);
+  --cd: #111110;
+  --ch: #323230;
+  --mini: rgba(0, 0, 0, .12);
   color-scheme: dark;
 }
+/* the other themes: same clay design, own colours */
 [data-theme="black"] {
   --bg: #000000;
   --bg-glow: #11160e;
@@ -41,13 +75,16 @@
   --muted: #b0af9f;
   --faint: #8d8c7e;
   --accent: #b3c5a2;
+  --accent-deep: #cfdcc1;
   --accent-ink: #101408;
   --accent-text: #cfdcc1;
   --income: #a6d18f;
   --expense: #e3a08b;
   --warn: #e0b07c;
   --danger: #d8897b;
-  --shadow: none;
+  --cd: #000000;
+  --ch: #1f221b;
+  --mini: rgba(0, 0, 0, .12);
   color-scheme: dark;
 }
 [data-theme="morrow-dark"] {
@@ -60,13 +97,16 @@
   --muted: #a1aa9e;
   --faint: #7f887c;
   --accent: #c4d5a7;
+  --accent-deep: #d9e6c1;
   --accent-ink: #1f241c;
   --accent-text: #c4d5a7;
   --income: #a6d18f;
   --expense: #e3a08b;
   --warn: #e3c79e;
   --danger: #d8897b;
-  --shadow: 0 10px 30px -12px rgba(0,0,0,.55);
+  --cd: #0d110f;
+  --ch: #2c372f;
+  --mini: rgba(0, 0, 0, .12);
   color-scheme: dark;
 }
 [data-theme="paper"] {
@@ -79,32 +119,16 @@
   --muted: #6c6b60;
   --faint: #8e8c80;
   --accent: #64755c;
+  --accent-deep: #566650;
   --accent-ink: #f7f4eb;
   --accent-text: #566650;
   --income: #4c7d37;
   --expense: #b3553e;
   --warn: #b0805a;
   --danger: #b85e51;
-  --shadow: 0 10px 28px -16px rgba(60,50,35,.30);
-  color-scheme: light;
-}
-[data-theme="sepia"] {
-  --bg: #efe5d3;
-  --bg-glow: #e3d6c1;
-  --surface: #f6eddf;
-  --surface-2: #e3d6c1;
-  --line: #d8c8b0;
-  --text: #352e25;
-  --muted: #716353;
-  --faint: #9a8a76;
-  --accent: #836e4e;
-  --accent-ink: #fbf6ea;
-  --accent-text: #6d5a3d;
-  --income: #5f7a3a;
-  --expense: #a95a3a;
-  --warn: #a26b45;
-  --danger: #b85e51;
-  --shadow: 0 10px 28px -16px rgba(60,40,20,.32);
+  --cd: #d8cfba;
+  --ch: #fffdf8;
+  --mini: rgba(255, 255, 255, .2);
   color-scheme: light;
 }
 [data-theme="mist"] {
@@ -117,13 +141,16 @@
   --muted: #4a5b59;
   --faint: #7a8b89;
   --accent: #5f8f88;
+  --accent-deep: #78a7a0;
   --accent-ink: #0f1f1d;
   --accent-text: #3f6e68;
   --income: #2f7d57;
   --expense: #b3553e;
   --warn: #a7791e;
   --danger: #b85e51;
-  --shadow: 0 10px 28px -16px rgba(30,60,60,.30);
+  --cd: #c3d3d0;
+  --ch: #fbfefd;
+  --mini: rgba(255, 255, 255, .2);
   color-scheme: light;
 }
 [data-theme="morrow-light"] {
@@ -136,14 +163,31 @@
   --muted: #666d63;
   --faint: #8a9186;
   --accent: #58754e;
+  --accent-deep: #486340;
   --accent-ink: #f7f4eb;
   --accent-text: #58754e;
   --income: #4c7d37;
   --expense: #b3553e;
   --warn: #a4774d;
   --danger: #b85e51;
-  --shadow: 0 10px 28px -16px rgba(48,43,28,.30);
+  --cd: #d3cebc;
+  --ch: #fffdf7;
+  --mini: rgba(255, 255, 255, .2);
   color-scheme: light;
+}
+
+/* ---------- the clay recipe (Notebook section 4): every surface uses only these ---------- */
+:root {
+  --clay: 8px 8px 16px var(--cd), -6px -6px 14px var(--ch), inset 2px 2px 4px var(--ch);                 /* raised card */
+  --clay-sm: 5px 5px 10px var(--cd), -4px -4px 8px var(--ch);                                              /* raised button / row */
+  --clay-press: inset 3px 3px 6px var(--cd), inset -3px -3px 6px var(--ch);                                /* pressed button */
+  --clay-in: inset 4px 4px 8px var(--cd), inset -4px -4px 8px var(--ch);                                   /* sunken input */
+  --clay-track: inset 2px 2px 4px var(--cd), inset -2px -2px 4px var(--ch);                                /* sunken bar track */
+  --clay-hero: 8px 8px 16px var(--cd), -6px -6px 14px var(--ch), inset 3px 3px 8px rgba(255,255,255,.18), inset -4px -4px 8px rgba(0,0,0,.18);
+  --clay-ic: inset -3px -3px 6px rgba(0,0,0,.18), inset 3px 3px 6px rgba(255,255,255,.22);                 /* round icon */
+  --clay-on: inset 3px 3px 6px rgba(0,0,0,.2), inset -3px -3px 6px rgba(255,255,255,.12);                  /* active toggle */
+  --clay-primary: 6px 6px 12px var(--cd), inset -3px -3px 6px rgba(0,0,0,.18), inset 3px 3px 6px rgba(255,255,255,.16);
+  --shadow: var(--clay);
 }
 
 /* ---------- base ---------- */
@@ -157,8 +201,6 @@ body {
   line-height: 1.5;
   color: var(--text);
   background: var(--bg);
-  background-image: radial-gradient(120% 340px at 20% -60px, var(--bg-glow), transparent 70%);
-  background-repeat: no-repeat;
   -webkit-tap-highlight-color: transparent;
 }
 body.no-scroll { overflow: hidden; }
@@ -174,19 +216,6 @@ h1, h2 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spacing:
 .center { text-align: center; }
 .dim { opacity: .5; }
 
-/* ---------- top bar (like the blog header) ---------- */
-.topbar {
-  max-width: 600px; margin: 0 auto;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: calc(14px + env(safe-area-inset-top)) 18px 6px;
-}
-.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.brand-icon { color: var(--accent-text); display: grid; }
-.brand-icon svg { width: 34px; height: 34px; stroke-width: 1.4; }
-.brand-text { display: flex; flex-direction: column; min-width: 0; }
-.brand-text strong { font-family: var(--serif); font-size: 1.45rem; line-height: 1.1; font-weight: 600; }
-.brand-text small { font-size: .62rem; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.top-actions { display: flex; gap: 8px; }
 .pill-btn, .icon-btn.round {
   height: 42px; border: 1px solid var(--line); border-radius: 999px;
   display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--muted);
@@ -559,7 +588,7 @@ input[type="date"] { min-height: 46px; }
 .row:active, .tile:active { transform: scale(.992); }
 @media (hover: hover) { .btn:hover, .tile:hover { transform: translateY(-1px); } .btn:active, .tile:active { transform: scale(.97); } }
 body { transition: background-color .4s ease, color .4s ease; }
-.card, .topbar, .bottom-nav, .sheet { transition: background-color .4s ease, border-color .4s ease; }
+.card, .bottom-nav, .sheet { transition: background-color .4s ease, box-shadow .2s ease; }
 
 /* ---------- theme picker ---------- */
 .set-row.col { flex-direction: column; align-items: stretch; gap: 10px; }
@@ -570,9 +599,8 @@ body { transition: background-color .4s ease, color .4s ease; }
 .theme-grid .sw::after { content: ''; position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; border-radius: 999px 0 0 0; background: var(--sw-ac); }
 
 /* Bangla script breaks when letters are spaced apart — keep tracking only for English */
-:lang(bn) .eyebrow, :lang(bn) .card-label, :lang(bn) .brand-text small,
+:lang(bn) .eyebrow, :lang(bn) .card-label,
 :lang(bn) .field > label, :lang(bn) .day-head, :lang(bn) .donut-bottom { letter-spacing: 0; text-transform: none; }
-:lang(bn) .brand-text small { font-size: .74rem; }
 :lang(bn) .card-label, :lang(bn) .field > label, :lang(bn) .day-head { font-size: .8rem; }
 .budget-overall .row-between > span { display: flex; flex-direction: column; }
 .card.list + .card.list, .card.list + .card, .donut-card + .card.list { margin-top: 10px; }
@@ -618,3 +646,114 @@ body { transition: background-color .4s ease, color .4s ease; }
 .btn.danger-fill { background: var(--danger); color: #fff; border-color: var(--danger); }
 
 .rep-range { margin: 6px 0 12px; }
+
+
+/* =====================================================================
+   ClayFlow layer — Design Notebook v1.0
+   Raised: cards, buttons, rows, nav.  Sunken: inputs, bars, toggles.
+   No hard borders, no flat outlines. Every shadow comes from the clay recipe above.
+   ===================================================================== */
+
+/* ---- no header: the screen starts with its own big title ---- */
+.main { padding-top: calc(20px + env(safe-area-inset-top)); }
+.page-head { margin: 4px 0 20px; gap: 12px; }
+.page-head h1 { font-size: 2.1rem; }
+.icon-btn.back { width: 40px; height: 40px; margin-left: 0; background: var(--surface); color: var(--text); box-shadow: var(--clay-sm); }
+.icon-btn.back:active { box-shadow: var(--clay-press); transform: none; }
+
+/* ---- raised cards ---- */
+.card { background: var(--surface); border: 0; border-radius: 26px; padding: 18px; box-shadow: var(--clay); }
+a.card:active, button.card:active { box-shadow: var(--clay-press); }
+.tile:hover { background: var(--surface); }
+
+/* ---- hero (balance) card: primary colour, never dark ---- */
+.balance-card { padding: 22px; color: var(--accent-ink); background: linear-gradient(145deg, var(--accent), var(--accent-deep)); box-shadow: var(--clay-hero); }
+.balance-card small, .balance-card .card-label, .balance-card .muted, .balance-card .hint { color: inherit; opacity: .9; }
+.balance-card .pos, .balance-card .neg { color: inherit; }
+.balance-card .mini-grid { border-top: 0; padding-top: 0; margin-top: 14px; gap: 12px; }
+.balance-card .mini-grid > div { background: var(--mini); border-radius: 18px; padding: 10px 12px; }
+.balance-card .eye-pill { background: var(--mini); color: inherit; border: 0; box-shadow: none; }
+
+/* ---- list rows: each row is its own raised piece ---- */
+.card.list { background: none; box-shadow: none; padding: 0; border-radius: 0; }
+.list > .row, .list > .attn { background: var(--surface); border: 0; border-radius: 20px; box-shadow: var(--clay-sm); margin-bottom: 10px; padding: 12px; }
+.list > :last-child { margin-bottom: 0; }
+.list > button.row:hover, .list > a.row:hover, .list > a.attn:hover { background: var(--surface); }
+.list > button.row:active, .list > a.row:active, .list > a.attn:active { box-shadow: var(--clay-press); transform: none; }
+.list > .empty { padding: 20px; }
+.bubble { border-radius: 50%; background: var(--surface-2); box-shadow: var(--clay-ic); }
+.avatar { box-shadow: var(--clay-ic); }
+.badge { border: 0; background: var(--surface-2); box-shadow: var(--clay-track); padding: 3px 10px; }
+.badge.st-overdue { background: var(--danger); color: var(--accent-ink); box-shadow: var(--clay-ic); }
+.empty { border: 0; border-radius: 0; font-size: .9rem; }
+.mini-list li { border-top-color: var(--line); }
+.set-row, .settings .row { border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent); }
+
+/* ---- buttons ---- */
+.btn { border: 0; border-radius: 18px; height: 46px; font-weight: 700; background: var(--surface); color: var(--text); box-shadow: var(--clay-sm); }
+.btn.ghost, .btn.ghost:hover { border: 0; background: var(--surface); }
+.btn:active { box-shadow: var(--clay-press); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); box-shadow: var(--clay-primary); }
+.btn.primary:active { box-shadow: var(--clay-on); }
+.btn.danger { color: var(--danger); }
+.btn.danger-fill { background: var(--danger); color: var(--accent-ink); }
+.btn.tiny { border-radius: 14px; }
+.fab { border-radius: 20px; box-shadow: var(--clay-primary); }
+.fab:active { box-shadow: var(--clay-on); }
+.eye-pill { border: 0; background: var(--surface); box-shadow: var(--clay-sm); }
+
+/* ---- period pills & segmented toggles ---- */
+.pills { padding: 16px 12px 14px; margin: 0 -10px; }
+.pill { border: 0; border-radius: 18px; height: 40px; background: var(--surface); box-shadow: var(--clay-sm); font-weight: 600; }
+.pill:active { box-shadow: var(--clay-press); }
+.pill.on { background: var(--accent); color: var(--accent-ink); box-shadow: var(--clay-on); }
+.seg { background: none; border: 0; padding: 0; gap: 10px; }
+.seg button { height: 42px; border-radius: 18px; background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--clay-sm); }
+.seg button:active { box-shadow: var(--clay-press); }
+.seg button.on { background: var(--accent); color: var(--accent-ink); box-shadow: var(--clay-on); }
+.seg.small { gap: 8px; }
+.seg.small button { height: 34px; border-radius: 14px; }
+.chips { padding: 2px; }
+.chip-opt span { border: 0; border-radius: 18px; background: var(--surface); box-shadow: var(--clay-sm); }
+.chip-opt input:checked + span { background: var(--accent); color: var(--accent-ink); border: 0; box-shadow: var(--clay-on); }
+.cat-chips { padding: 10px 12px 14px; margin: -8px -10px; }
+.emoji-grid span { border: 0; border-radius: 14px; }
+.emoji-grid input:checked + span { background: var(--surface-2); box-shadow: var(--clay-press); }
+.swatches span { box-shadow: var(--clay-ic); }
+
+/* ---- bottom nav ---- */
+.bottom-nav { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; border: 0; border-radius: 26px; box-shadow: var(--clay); }
+.bottom-nav a.on i { background: var(--surface-2); border-radius: 18px; box-shadow: var(--clay-press); }
+
+/* ---- sunken inputs ---- */
+.field input, .field textarea, select, .short-input, .search, .pin-input { background: var(--surface-2); border: 0; border-radius: 16px; box-shadow: var(--clay-in); color: var(--text); }
+.field input, .field textarea { padding: 12px 14px; }
+select, .short-input { height: 44px; padding: 0 12px; }
+.search { height: 48px; border-radius: 18px; }
+.search input { background: none; box-shadow: none; }
+.field input:focus, .field textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.amount-field { border: 0; border-radius: 16px; background: var(--surface-2); box-shadow: var(--clay-in); padding: 10px 16px; }
+.amount-field input, .amount-field input:focus { background: none; box-shadow: none; border-radius: 0; padding: 0; outline: none; }
+.amount-field:focus-within { outline: 2px solid var(--accent); }
+.fee-card { border: 0; border-radius: 16px; background: var(--surface-2); box-shadow: var(--clay-in); }
+.switch-row i { border: 0; background: var(--surface-2); box-shadow: var(--clay-track); }
+.switch-row i::after { box-shadow: var(--clay-ic); }
+
+/* ---- sunken bars ---- */
+.progress { height: 12px; border-radius: 8px; background: var(--surface-2); box-shadow: var(--clay-track); margin: 8px 0 4px; }
+.progress span { background: var(--expense); border-radius: 8px; }
+
+/* ---- calendar, theme picker ---- */
+.cal-cell { border-radius: 14px; }
+.cal-cell.sel { box-shadow: var(--clay-on); }
+.theme-grid { gap: 12px; }
+.theme-grid button { border: 0; border-radius: 18px; padding: 12px 4px; background: var(--surface); box-shadow: var(--clay-sm); }
+.theme-grid button.on { background: var(--surface-2); color: var(--text); box-shadow: var(--clay-press); }
+.theme-grid .sw { border: 0; box-shadow: var(--clay-ic); }
+
+/* ---- sheets, toast, lock ---- */
+.sheet-backdrop { background: rgba(20, 16, 10, .5); }
+.sheet { border: 0; box-shadow: -6px -6px 14px var(--ch), 6px -6px 14px var(--cd); }
+#toast { box-shadow: var(--clay-sm); }
+.pin-input { border-radius: 16px; }
+.net-line { padding-bottom: 14px; }

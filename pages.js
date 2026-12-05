@@ -116,7 +116,7 @@ function renderHome() {
   const groups = [['cash', g.home.cash], ['bank', g.home.bank], ['mobile', g.home.mobile], ['grp_other', g.home.other]].filter(([k, v]) => v !== 0 || k === 'cash');
 
   return `
-  <div class="page-head home-head"><h1>${hello}</h1><span class="eyebrow">${dayName(new Date().getDay())}, ${num(new Date().getDate(), 0)} ${monthName(new Date().getMonth())}</span></div>
+  <div class="page-head home-head"><h1>${t('nav_home')}</h1><span class="eyebrow">${dayName(new Date().getDay())}, ${num(new Date().getDate(), 0)} ${monthName(new Date().getMonth())}</span></div>
 
   <section class="card balance-card">
     <div class="card-label">${t('total_balance')}<button class="eye-pill" id="toggleHide" aria-label="${t('hide_balance')}">${hide ? ICON.eyeOff : ICON.eye}<span>${hide ? t('show_short') : t('hide_short')}</span></button></div>
@@ -592,7 +592,7 @@ function renderSettings() {
   ${pageHead(t('settings'), '', 'more')}
   <div class="card settings">
     <div class="set-row"><span>${ICON.globe}${t('language')}</span>${seg('lang', [['bn', 'বাংলা'], ['en', 'English']])}</div>
-    <div class="set-row col"><span>${ICON.sun}${t('theme')}</span><div class="theme-grid" data-setting="theme">${[['system', null]].concat(Object.keys(THEMES).map(k => [k, THEMES[k]])).map(([k, th]) => `<button data-value="${esc(k)}" class="${s.theme === k ? 'on' : ''}"><i class="sw" style="background:${th ? th.bg : 'linear-gradient(135deg,#f6f1e7 50%,#1c1f1b 50%)'};--sw-ac:${th ? th.ac : '#a8ba98'}"></i>${esc(t('th_' + k))}</button>`).join('')}</div></div>
+    <div class="set-row col"><span>${ICON.sun}${t('theme')}</span><div class="theme-grid" data-setting="theme">${[['system', null]].concat(Object.keys(THEMES).map(k => [k, THEMES[k]])).map(([k, th]) => `<button data-value="${esc(k)}" class="${s.theme === k ? 'on' : ''}"><i class="sw" style="background:${th ? th.bg : 'linear-gradient(135deg,#efe5d3 50%,#1b1b1a 50%)'};--sw-ac:${th ? th.ac : '#85704f'}"></i>${esc(t('th_' + k))}</button>`).join('')}</div></div>
     <div class="set-row"><span>${t('motion')}</span>${seg('motion', [['on', t('on')], ['off', t('off')]])}</div>
     <div class="set-row"><span>৳ ${t('digits')}</span>${seg('digits', [['latin', t('digits_latin')], ['bn', t('digits_bn')]])}</div>
     <div class="set-row"><span>${ICON.cal}${t('week_start')}</span>${seg('weekStart', [[6, t('sat')], [0, t('sun')], [1, t('mon')]])}</div>

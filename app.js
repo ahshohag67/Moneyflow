@@ -47,10 +47,8 @@ function render() {
   if (name === 'person') { history.replaceState(null, '', '#ledger'); lastRouteKey = 'ledger/'; if (getPerson(id)) openPersonSheet(id); }
 }
 
-/** Header + bottom nav text (changes with language). */
+/** Bottom nav text (changes with language). */
 function renderChrome() {
-  $('#tagline').textContent = t('tagline');
-  $('#themeBtn').innerHTML = THEMES[effectiveTheme()].kind === 'dark' ? ICON.sun : ICON.moon;
   $$('.bottom-nav [data-label]').forEach(el => { el.textContent = t(el.dataset.label); });
   $('#fab').setAttribute('aria-label', t('new_tx'));
 }
@@ -58,7 +56,7 @@ function renderChrome() {
 function effectiveTheme() {
   const th = db.settings.theme;
   if (THEMES[th]) return th;
-  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'paper' : 'night';   // "system"
+  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'sepia' : 'night';   // "system"
 }
 
 function applyTheme() {
@@ -139,7 +137,6 @@ document.addEventListener('click', e => {
       else openTxForm(null, name === 'account' && id ? { accountId: id } : (name === 'calendar' && ui.calDay ? { date: ui.calDay } : null));
       return;
     case 'toggleHide': db.settings.hide.home = !db.settings.hide.home; afterChange(); return;
-    case 'themeBtn': db.settings.theme = THEME_OPPOSITE[effectiveTheme()]; applyTheme(); afterChange(); return;
     case 'clearFilters': ui.filters = { q: '', type: 'all', account: '', category: '', range: 'all', sort: 'newest' }; render(); return;
     case 'doBackup': case 'saveErrBackup': downloadBackup(); return;
     case 'doCsv': exportCsv(); return;
@@ -452,7 +449,6 @@ async function start() {
   setLang(db.settings.lang);
   applyTheme();
   window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { applyTheme(); renderChrome(); });
-  $('#brandIcon').innerHTML = ICON.leaf;
   $$('.bottom-nav [data-icon]').forEach(el => { el.innerHTML = ICON[el.dataset.icon]; });
   $('#fab').innerHTML = ICON.plus;
   if (db.settings.pin) await showLock();

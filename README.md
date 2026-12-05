@@ -39,8 +39,12 @@ Data from the old MoneyFlow (v0.1) is imported automatically on the same site, a
 | `forms.js` | Add / edit forms |
 | `pages.js` | Every screen |
 | `app.js` | Start-up, routing, buttons, backup, PIN lock |
-| `style.css` | Theme (matches ahshohag67.blogspot.com) |
+| `style.css` | ClayFlow design (claymorphism) + all 7 themes |
 
 
 ## v2.10
 One ledger card per person with a small Dilam/Nilam sheet; account types (Card, Crypto) and per-account hide on Home; per-place hide balances; currency list; English default with language in Settings; optional time on transactions; suggested categories and emoji picker; budget card on Home; import column fixing; 3-step delete; Reports: week, custom range, comparison.
+
+
+## v2.11
+ClayFlow design from the Design Notebook: soft raised/sunken clay look on every screen. Sepia (default) and Night are the Notebook themes; Black, Morrow Dark, Paper, Mist and Morrow Light keep their own colours with the same design. The top header bar is gone (each screen starts with its big title); theme is changed in Settings.
