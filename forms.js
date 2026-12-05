@@ -2,14 +2,29 @@
 
 const MAX_AMOUNT = 999999999.99;
 
-/** Read an amount. Allowed: a number, or simple sums like "120+35-10" (Bangla digits OK).
- *  Anything else (1++2, 5-, 1.2.3, letters, huge numbers) returns NaN. */
+/** Read an amount. Allowed: a number, or a simple sum like "120+35-10", with * and / too ("12*5", "900/3"; × and ÷ also work).
+ *  * and / are done before + and -. Bangla digits OK. No brackets, no code is ever run (own tiny reader, not eval).
+ *  Anything else (1++2, 5-, 1.2.3, letters, divide by zero, huge numbers) returns NaN. */
 function parseAmount(raw) {
   const s = String(raw == null ? '' : raw).trim()
-    .replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/,/g, '').replace(/\s+/g, '');
+    .replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/,/g, '').replace(/\s+/g, '').replace(/×/g, '*').replace(/÷/g, '/');
   const NUM = '(?:\\d+\\.?\\d*|\\.\\d+)';
-  if (!new RegExp('^-?' + NUM + '(?:[+-]' + NUM + ')*$').test(s)) return NaN;
-  const total = s.match(new RegExp('[+-]?' + NUM, 'g')).reduce((a, p) => a + Number(p), 0);
+  if (!new RegExp('^-?' + NUM + '(?:[-+*/]' + NUM + ')*$').test(s)) return NaN;
+  const tokens = s.match(new RegExp(NUM + '|[-+*/]', 'g'));
+  let i = 0, sign = 1;
+  if (tokens[0] === '-') { sign = -1; i = 1; }
+  const terms = [];                                   // each term = numbers joined by * and /; terms are added or subtracted
+  let cur = sign * Number(tokens[i++]), op = '+';
+  const ok = v => Number.isFinite(v) && Math.abs(v) <= MAX_AMOUNT * 1000;
+  while (i < tokens.length) {
+    const o = tokens[i++], n = Number(tokens[i++]);
+    if (o === '*') cur *= n;
+    else if (o === '/') { if (n === 0) return NaN; cur /= n; }
+    else { terms.push(cur); op = o; cur = o === '-' ? -n : n; }
+    if (!ok(cur)) return NaN;
+  }
+  terms.push(cur);
+  const total = terms.reduce((x, y) => x + y, 0);
   if (!Number.isFinite(total) || Math.abs(total) > MAX_AMOUNT) return NaN;
   return Math.round(total * 100) / 100;
 }
@@ -61,7 +76,6 @@ function openTxForm(existing, preset) {
 
   const body = openSheet(isEdit ? t('edit_tx') : t('new_tx'), `
     <form class="form" id="txForm" autocomplete="off">
-      ${!isEdit && !db.transactions.length && db.accounts.every(a => !(Number(a.opening) || 0)) ? `<p class="hint start-hint">${esc(t('opening_hint'))}</p>` : ''}
       <div class="seg" id="txType">
         ${['expense', 'income', 'transfer'].map(k => `<button type="button" data-type="${esc(k)}" class="${k === type ? 'on' : ''}">${t(k)}</button>`).join('')}
       </div>
@@ -123,7 +137,7 @@ function openTxForm(existing, preset) {
     radio.closest('.chip-opt').scrollIntoView({ block: 'nearest' });
     if (s.accountId) { const acc = $(`input[name="accountId"][value="${esc(s.accountId)}"]`, form); if (acc) acc.checked = true; }
     const c = getCategory(s.categoryId);
-    note.textContent = '✨ ' + t('auto_picked') + ': ' + c.icon + ' ' + catName(c);
+    note.textContent = '✨ ' + t('suggested') + ': ' + c.icon + ' ' + catName(c);
     note.hidden = false;
   }
   form.addEventListener('input', e => { if (e.target.name === 'title') applySuggestion(); });
@@ -405,7 +419,6 @@ function openDebtForm(existing, personId, forcedType) {
       <div class="field"><label id="accLabel">${t('account_optional')}</label>${chips('accountId', accItems, defaultAccount)}</div>
       <div class="field" id="remindField"><label>${t('remind_me')}</label><select name="remind">${[['', t('remind_default')], ['0', t('remind_same_day')], ['1', t('remind_1')], ['3', t('remind_3')], ['7', t('remind_7')]].map(([v, l]) => `<option value="${v}" ${String(d.remind ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label>${t('note')}</label><input name="note" value="${esc(d.note || '')}" maxlength="120"></div>
-      <p class="hint">${t('ledger_rule')}</p>
       <div class="form-actions">
         ${existing ? `<button type="button" class="btn ghost danger" id="dDel">${ICON.trash}${t('delete')}</button>` : ''}
         <button class="btn primary" type="submit">${t('save')}</button>

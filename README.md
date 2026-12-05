@@ -39,20 +39,14 @@ Data from the old MoneyFlow (v0.1) is imported automatically on the same site, a
 | `forms.js` | Add / edit forms |
 | `pages.js` | Every screen |
 | `app.js` | Start-up, routing, buttons, backup, PIN lock |
-| `style.css` | ClayFlow design (claymorphism) + the 3 themes |
+| `style.css` | Theme (matches ahshohag67.blogspot.com) |
 
 
 ## v2.10
 One ledger card per person with a small Dilam/Nilam sheet; account types (Card, Crypto) and per-account hide on Home; per-place hide balances; currency list; English default with language in Settings; optional time on transactions; suggested categories and emoji picker; budget card on Home; import column fixing; 3-step delete; Reports: week, custom range, comparison.
 
-
 ## v2.11
-ClayFlow design from the Design Notebook: soft raised/sunken clay look on every screen. Sepia (default) and Night are the Notebook themes; Black keeps its own colours with the same design. The top header bar is gone (each screen starts with its big title); theme is changed in Settings.
+`*` and `/` in the amount box; optional sounds (off by default, made by the browser, no files); in the Android app (Capacitor) Backup and CSV go through the phone's Share sheet; cleaner Bangla/English wording. build-apk.yml (separate file) goes to .github/workflows/ in the repo root.
 
-
-## v2.12
-Themes: only Sepia, Night and Black are kept (older saved themes move to the nearest one). Clearer names: Transactions, Dena-Paona, Goals, Savings rate, Net dues, Adjust balance, New account / New recurring; BN: ক্যাশ (not নগদ), বকেয়া, অবশিষ্ট, ক্যাটাগরি everywhere. The Categories screen shows "Quick add" again (it was hidden by a duplicate text key). Tuition and Salami income categories say what they are; some suggested categories got their own icons.
-
-
-## v2.13
-Usability and fixes: "Wrong PIN" now stays until you type again; bigger tap areas (44px) for buttons, period chips and the ⓘ button; period chips fade at the edge when more are hidden; better text contrast in all three themes; first-run guide to set the starting balance (so the first expense does not show a negative Cash); every empty screen has its own text and a button; Settings grouped into Look, Money and dates, Privacy, Data & backup; more careful escaping in the printed statement and lock screen; unused text removed.
+## v2.14 (was called v2.12)
+Reports: By account (in/out) and Balance at month end (last 6 months).

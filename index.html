@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="bn" data-theme="sepia">
+<html lang="bn" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#efe5d3">
+  <meta name="theme-color" content="#1c1f1b">
   <meta name="description" content="MoneyFlow — offline-first personal money tracker">
   <title>MoneyFlow</title>
   <link rel="manifest" href="manifest.json">
@@ -15,6 +15,16 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <header class="topbar">
+    <a class="brand" href="#home">
+      <span class="brand-icon" id="brandIcon"></span>
+      <span class="brand-text"><strong>MoneyFlow</strong><small id="tagline"></small></span>
+    </a>
+    <div class="top-actions">
+      <button class="icon-btn round" id="themeBtn" aria-label="Theme"></button>
+    </div>
+  </header>
+
   <main id="main" class="main"></main>
 
   <nav class="bottom-nav" aria-label="Main">

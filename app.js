@@ -15,7 +15,6 @@ function currentRoute() {
 /* ---------- render ---------- */
 
 let lastRouteKey = '';
-let enterTimer = 0;
 
 /** Home total counts up once when the Home screen opens. The final text is always the exact value (never changed by the effect). */
 function countUpBalance() {
@@ -32,15 +31,6 @@ function countUpBalance() {
   requestAnimationFrame(step);
 }
 
-/** Period chip row: scroll the chosen chip into view and fade the edge that still has more chips. */
-function initPills(el) {
-  const sync = () => { el.classList.toggle('at-start', el.scrollLeft <= 2); el.classList.toggle('at-end', el.scrollLeft + el.clientWidth >= el.scrollWidth - 2); };
-  el.addEventListener('scroll', sync, { passive: true });
-  const on = $('.pill.on', el);
-  if (on && on.offsetLeft + on.offsetWidth > el.clientWidth - 8) el.scrollLeft = on.offsetLeft + on.offsetWidth - el.clientWidth + 24;   // only if the chosen chip is out of sight
-  sync();
-}
-
 function render() {
   const { name, id } = currentRoute();
   const main = $('#main');
@@ -48,22 +38,19 @@ function render() {
   if (name === 'person') html = renderPerson(id);
   else if (name === 'account') html = renderAccount(id);
   else html = ROUTES[name]();
-  const keepY = window.scrollY;                       // same screen redrawn after a tap: stay exactly where you were
   main.innerHTML = html;
   const routeKey = name + '/' + (id || '');
-  if (routeKey !== lastRouteKey) {                    // fade-in only on a new screen, not after every tap
-    lastRouteKey = routeKey; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); countUpBalance();
-    clearTimeout(enterTimer); enterTimer = setTimeout(() => main.classList.remove('enter'), 1000);   // animation is over: later redraws must not replay it
-  } else if (window.scrollY !== keepY) window.scrollTo(0, keepY);
+  if (routeKey !== lastRouteKey) { lastRouteKey = routeKey; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); countUpBalance(); }   // fade-in only on a new screen, not after every tap
   const nav = NAV_OF[name] || 'more';
   $$('.bottom-nav a').forEach(a => a.classList.toggle('on', a.dataset.nav === nav));
   renderChrome();
-  $$('.pills').forEach(initPills);
   if (name === 'person') { history.replaceState(null, '', '#ledger'); lastRouteKey = 'ledger/'; if (getPerson(id)) openPersonSheet(id); }
 }
 
-/** Bottom nav text (changes with language). */
+/** Header + bottom nav text (changes with language). */
 function renderChrome() {
+  $('#tagline').textContent = t('tagline');
+  $('#themeBtn').innerHTML = THEMES[effectiveTheme()].kind === 'dark' ? ICON.sun : ICON.moon;
   $$('.bottom-nav [data-label]').forEach(el => { el.textContent = t(el.dataset.label); });
   $('#fab').setAttribute('aria-label', t('new_tx'));
 }
@@ -71,7 +58,7 @@ function renderChrome() {
 function effectiveTheme() {
   const th = db.settings.theme;
   if (THEMES[th]) return th;
-  return 'sepia';
+  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'paper' : 'night';   // "system"
 }
 
 function applyTheme() {
@@ -141,9 +128,6 @@ document.addEventListener('click', e => {
     case 'statement': printStatement(id); return;
     case 'add-goal': openGoalForm(); return;
     case 'add-recurring': openRecurringForm(); return;
-    case 'add-tx': openTxForm(null, name === 'account' && id ? { accountId: id } : (name === 'calendar' && ui.calDay ? { date: ui.calDay } : null)); return;
-    case 'start-set': { const acc = db.accounts.find(x => !x.archived && x.type === 'cash') || db.accounts.find(x => !x.archived); if (acc) openAccountForm(acc); return; }
-    case 'start-skip': db.settings.startGuideDone = true; afterChange(); return;
   }
 
   switch (el.id) {
@@ -155,6 +139,7 @@ document.addEventListener('click', e => {
       else openTxForm(null, name === 'account' && id ? { accountId: id } : (name === 'calendar' && ui.calDay ? { date: ui.calDay } : null));
       return;
     case 'toggleHide': db.settings.hide.home = !db.settings.hide.home; afterChange(); return;
+    case 'themeBtn': db.settings.theme = THEME_OPPOSITE[effectiveTheme()]; applyTheme(); afterChange(); return;
     case 'clearFilters': ui.filters = { q: '', type: 'all', account: '', category: '', range: 'all', sort: 'newest' }; render(); return;
     case 'doBackup': case 'saveErrBackup': downloadBackup(); return;
     case 'doCsv': exportCsv(); return;
@@ -168,10 +153,11 @@ document.addEventListener('click', e => {
   const seg = el.closest('[data-setting]');
   if (seg && d.value !== undefined) {
     const key = seg.dataset.setting;
-    db.settings[key] = key === 'weekStart' ? Number(d.value) : d.value;
+    db.settings[key] = key === 'weekStart' ? Number(d.value) : key === 'sound' ? d.value === 'true' : d.value;
     if (key === 'lang') setLang(d.value);
     if (key === 'theme' || key === 'motion') applyTheme();
     afterChange();
+    if (key === 'sound' || key === 'volume') sfx('save');   // a short preview, only because the person tapped it
   }
 });
 
@@ -196,20 +182,36 @@ document.addEventListener('change', e => {
 
 /* ---------- backup / export ---------- */
 
+/** Inside the Android app (Capacitor) a normal browser download does nothing, so there the file is written to the app's
+ *  cache and the phone's Share sheet opens (save to Files / Drive / WhatsApp ...). In a browser it is an ordinary download.
+ *  Returns true/false, or a Promise of it on the phone. */
+const isNativeApp = () => !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+async function saveNative(name, content) {
+  try {
+    const { Filesystem, Share } = window.Capacitor.Plugins || {};
+    if (!Filesystem || !Share) throw new Error('plugins missing');
+    const r = await Filesystem.writeFile({ path: name, data: content, directory: 'CACHE', encoding: 'utf8' });
+    await Share.share({ title: name, dialogTitle: name, url: r.uri });
+    return true;
+  } catch (e) { toast(t('save_file_failed')); return false; }
+}
 function downloadFile(name, content, type) {
+  if (isNativeApp()) return saveNative(name, content);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([content], { type }));
   a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  return true;
 }
 
 function downloadBackup() {
   // the PIN is not written into the file
   const data = Object.assign({ app: 'MoneyFlow', exportedAt: new Date().toISOString() }, db, { settings: Object.assign({}, db.settings, { pin: null }) });
-  downloadFile(`moneyflow-backup-${todayIso()}.json`, JSON.stringify(data, null, 2), 'application/json');
-  if (!saveFailed) { db.settings.lastBackup = Date.now(); saveDb(); }   // noted only after the download was started
-  render();
+  Promise.resolve(downloadFile(`moneyflow-backup-${todayIso()}.json`, JSON.stringify(data, null, 2), 'application/json')).then(ok => {
+    if (ok !== false && !saveFailed) { db.settings.lastBackup = Date.now(); saveDb(); }   // noted only after the file was really handed over
+    render();
+  });
 }
 
 /** Put an already-checked backup in place. Returns false (and changes nothing) if it could not be saved. */
@@ -361,12 +363,12 @@ function printStatement(accountId) {
   if (acc) {
     const moves = accountMovements().filter(m => m.accountId === acc.id).sort((a, b) => a.date.localeCompare(b.date));
     let run = Number(acc.opening) || 0;
-    rowsHtml = moves.map(m => { run += m.amount; return `<tr><td>${esc(m.date)}</td><td>${m.debt ? esc(t(m.ref.type) + ' · ' + (getPerson(m.ref.personId)?.name || '')) : esc(txTitle(m.ref))}</td><td class="r">${money(m.amount, { sign: true })}</td><td class="r">${money(run)}</td></tr>`; }).join('');
+    rowsHtml = moves.map(m => { run += m.amount; return `<tr><td>${m.date}</td><td>${m.debt ? esc(t(m.ref.type) + ' · ' + (getPerson(m.ref.personId)?.name || '')) : esc(txTitle(m.ref))}</td><td class="r">${money(m.amount, { sign: true })}</td><td class="r">${money(run)}</td></tr>`; }).join('');
     rowsHtml = `<tr><th>${t('date')}</th><th>${t('title')}</th><th class="r">${t('amount')}</th><th class="r">${t('total_balance')}</th></tr>` + rowsHtml;
   } else {
     const list = db.transactions.filter(x => inRange(x.date, range)).sort((a, b) => a.date.localeCompare(b.date));
     rowsHtml = `<tr><th>${t('date')}</th><th>${t('title')}</th><th>${t('category')}</th><th>${t('account')}</th><th class="r">${t('amount')}</th></tr>` +
-      list.map(x => `<tr><td>${esc(x.date)}</td><td>${esc(txTitle(x))}</td><td>${x.categoryId ? esc(catName(getCategory(x.categoryId))) : esc(t(x.type))}</td><td>${esc(getAccount(x.accountId)?.name || '')}${x.toAccountId ? ' → ' + esc(getAccount(x.toAccountId)?.name || '') : ''}</td><td class="r">${x.type === 'income' ? '+' : x.type === 'expense' ? '−' : ''}${money(x.amount)}</td></tr>`).join('');
+      list.map(x => `<tr><td>${x.date}</td><td>${esc(txTitle(x))}</td><td>${x.categoryId ? esc(catName(getCategory(x.categoryId))) : t(x.type)}</td><td>${esc(getAccount(x.accountId)?.name || '')}${x.toAccountId ? ' → ' + esc(getAccount(x.toAccountId)?.name || '') : ''}</td><td class="r">${x.type === 'income' ? '+' : x.type === 'expense' ? '−' : ''}${money(x.amount)}</td></tr>`).join('');
   }
   const html = `<div class="print-sheet">
     <h1>MoneyFlow — ${acc ? esc(acc.name) + ' · ' : ''}${t('statement')}</h1>
@@ -375,6 +377,7 @@ function printStatement(accountId) {
   let area = $('#printArea');
   if (!area) { area = document.createElement('div'); area.id = 'printArea'; document.body.appendChild(area); }
   area.innerHTML = html;
+  if (isNativeApp()) { toast(t('print_native')); return; }   // the phone app cannot print: CSV export does the job
   window.print();
 }
 
@@ -437,21 +440,18 @@ function showLock() {
   return new Promise(resolve => {
     const el = document.createElement('div');
     el.className = 'lock';
-    el.innerHTML = `<div class="lock-box">${ICON.leaf}<h1>MoneyFlow</h1><p>${esc(t('enter_pin'))}</p>
-      <input inputmode="numeric" maxlength="4" class="pin-input" autofocus aria-label="${esc(t('enter_pin'))}"><small class="lock-err"></small></div>`;
+    el.innerHTML = `<div class="lock-box">${ICON.leaf}<h1>MoneyFlow</h1><p>${t('enter_pin')}</p>
+      <input inputmode="numeric" maxlength="4" class="pin-input" autofocus aria-label="${t('enter_pin')}"><small class="lock-err"></small></div>`;
     document.body.appendChild(el);
     const inp = $('input', el), err = $('.lock-err', el);
     setTimeout(() => inp.focus(), 50);
-    let wrong = false;   // the "Wrong PIN" message stays until the person types again (the timer only refreshes the wait countdown)
-    const show = () => { if (pinWaitSeconds() > 0) wrong = false; err.textContent = pinMessage(wrong ? false : undefined); };
-    const tick = setInterval(show, 1000);
-    show();
+    const tick = setInterval(() => { err.textContent = pinMessage(); }, 1000);
+    err.textContent = pinMessage();
     inp.addEventListener('input', async () => {
-      if (inp.value.length > 0 && inp.value.length < 4) { if (wrong) { wrong = false; show(); } return; }
       if (inp.value.length < 4) return;
       const res = await checkPin(inp.value);
       if (res === true) { clearInterval(tick); el.remove(); resolve(); }
-      else { wrong = res === false; err.textContent = pinMessage(res); inp.value = ''; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 400); }
+      else { err.textContent = pinMessage(res); inp.value = ''; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 400); }
     });
   });
 }
@@ -470,6 +470,7 @@ async function start() {
   setLang(db.settings.lang);
   applyTheme();
   window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { applyTheme(); renderChrome(); });
+  $('#brandIcon').innerHTML = ICON.leaf;
   $$('.bottom-nav [data-icon]').forEach(el => { el.innerHTML = ICON[el.dataset.icon]; });
   $('#fab').innerHTML = ICON.plus;
   if (db.settings.pin) await showLock();

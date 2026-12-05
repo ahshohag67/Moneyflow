@@ -124,7 +124,31 @@ function hideSaveError() { const el = $('#saveError'); if (el) el.remove(); }
 /* ---------- toast ---------- */
 
 let toastTimer;
+/** Small UI sounds made by the browser itself (Web Audio): no audio files, so no licence problem.
+ *  Off by default. Plays only as a reaction to something the person just did, never on load, never in a loop,
+ *  and it has nothing to do with money. Any failure is silently ignored. */
+let sfxCtx = null;
+const SFX_NOTES = { save: [[660, 0], [880, 0.09]], delete: [[440, 0], [330, 0.09]], error: [[220, 0], [196, 0.1]], undo: [[523, 0], [392, 0.08]] };
+function sfx(kind) {
+  try {
+    if (!db.settings.sound || !SFX_NOTES[kind]) return;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    sfxCtx = sfxCtx || new AC();
+    if (sfxCtx.state === 'suspended') sfxCtx.resume();
+    const vol = { low: 0.04, mid: 0.09, high: 0.18 }[db.settings.volume] || 0.09, t0 = sfxCtx.currentTime;
+    SFX_NOTES[kind].forEach(([hz, at]) => {
+      const o = sfxCtx.createOscillator(), g = sfxCtx.createGain();
+      o.type = 'sine'; o.frequency.value = hz;
+      g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(vol, t0 + at + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.16);
+      o.connect(g); g.connect(sfxCtx.destination); o.start(t0 + at); o.stop(t0 + at + 0.18);
+    });
+  } catch (e) { /* sound is optional */ }
+}
+
 function toast(msg, action) {
+  if (msg === t('invalid_amount') || msg === t('invalid_fee')) sfx('error');
+  else if (msg === t('saved')) sfx('save');
+  else if (msg === t('deleted')) sfx('delete');
   let el = $('#toast');
   if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
   el.innerHTML = `<span>${esc(msg)}</span>` + (action ? `<button>${esc(action.label)}</button>` : '');
