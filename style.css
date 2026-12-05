@@ -757,3 +757,4 @@ select, .short-input { height: 44px; padding: 0 12px; }
 #toast { box-shadow: var(--clay-sm); }
 .pin-input { border-radius: 16px; }
 .net-line { padding-bottom: 14px; }
+.block + .budget-home { margin-top: 18px; }
