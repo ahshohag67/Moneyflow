@@ -61,6 +61,7 @@ function openTxForm(existing, preset) {
 
   const body = openSheet(isEdit ? t('edit_tx') : t('new_tx'), `
     <form class="form" id="txForm" autocomplete="off">
+      ${!isEdit && !db.transactions.length && db.accounts.every(a => !(Number(a.opening) || 0)) ? `<p class="hint start-hint">${esc(t('opening_hint'))}</p>` : ''}
       <div class="seg" id="txType">
         ${['expense', 'income', 'transfer'].map(k => `<button type="button" data-type="${esc(k)}" class="${k === type ? 'on' : ''}">${t(k)}</button>`).join('')}
       </div>

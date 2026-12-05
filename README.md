@@ -52,3 +52,7 @@ ClayFlow design from the Design Notebook: soft raised/sunken clay look on every 
 
 ## v2.12
 Themes: only Sepia, Night and Black are kept (older saved themes move to the nearest one). Clearer names: Transactions, Dena-Paona, Goals, Savings rate, Net dues, Adjust balance, New account / New recurring; BN: ক্যাশ (not নগদ), বকেয়া, অবশিষ্ট, ক্যাটাগরি everywhere. The Categories screen shows "Quick add" again (it was hidden by a duplicate text key). Tuition and Salami income categories say what they are; some suggested categories got their own icons.
+
+
+## v2.13
+Usability and fixes: "Wrong PIN" now stays until you type again; bigger tap areas (44px) for buttons, period chips and the ⓘ button; period chips fade at the edge when more are hidden; better text contrast in all three themes; first-run guide to set the starting balance (so the first expense does not show a negative Cash); every empty screen has its own text and a button; Settings grouped into Look, Money and dates, Privacy, Data & backup; more careful escaping in the printed statement and lock screen; unused text removed.

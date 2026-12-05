@@ -19,9 +19,19 @@ const STRINGS = {
     recent: 'সাম্প্রতিক লেনদেন', see_all: 'সব দেখুন', where_money_went: 'টাকা কোথায় গেল',
     needs_attention: 'মনোযোগ দিন', nothing_yet: 'এখনো কিছু নেই',
     first_tx_hint: 'নিচের ＋ বোতাম চেপে প্রথম লেনদেন যোগ করুন।',
+    empty_tx: 'এখনো কোনো লেনদেন নেই', empty_ledger: 'এখনো কোনো ধার বা পাওনা নেই',
+    empty_accounts: 'এখনো কোনো অ্যাকাউন্ট নেই', empty_accounts_hint: 'ক্যাশ, ব্যাংক বা বিকাশ যোগ করে ব্যালেন্স দেখা শুরু করুন।',
+    empty_statement: 'এই অ্যাকাউন্টে এখনো কিছু নেই', empty_statement_hint: 'এই অ্যাকাউন্টে লেনদেন যোগ করলে চলতি ব্যালেন্সসহ এখানে দেখা যাবে।',
+    empty_goals: 'এখনো কোনো সঞ্চয় লক্ষ্য নেই', empty_recurring: 'এখনো কোনো নিয়মিত লেনদেন নেই',
+    empty_budget: 'এখনো কোনো সীমা ঠিক করা নেই', empty_budget_hint: 'মাসিক সীমা ঠিক করলে কত খরচ করা বাকি আছে দেখা যাবে।',
+    empty_reports: 'এই সময়ে দেখানোর মতো কিছু নেই', empty_reports_hint: 'আয় বা খরচ যোগ করলে রিপোর্ট ভরে উঠবে।',
+    empty_cal: 'এই দিনে কিছু নেই', empty_cal_hint: 'এই তারিখে একটি লেনদেন যোগ করুন।',
+    start_title: 'শুরুর ব্যালেন্স ঠিক করুন', start_body: 'ক্যাশ বা বিকাশে আগে থেকে টাকা থাকলে আগে সেটা বসান, তাহলে প্রথম খরচেই ব্যালেন্স মাইনাস দেখাবে না।',
+    start_btn: 'ক্যাশ ব্যালেন্স বসান', start_skip: 'শূন্য থেকে শুরু', opening_hint: 'অ্যাকাউন্টে এখন ০ টাকা, তাই এই খরচে ব্যালেন্স মাইনাস দেখাবে। আগে অ্যাকাউন্টে শুরুর ব্যালেন্স বসাতে পারেন।',
+    set_look: 'চেহারা', set_money: 'টাকা ও তারিখ', set_privacy: 'গোপনীয়তা', set_data: 'ডেটা ও ব্যাকআপ',
     // transaction form
     add: 'যোগ করুন', save: 'সংরক্ষণ', save_more: 'সংরক্ষণ ও আরেকটি', cancel: 'বাতিল', delete: 'মুছুন',
-    edit: 'এডিট', duplicate: 'কপি করুন', close: 'বন্ধ', undo: 'ফেরত আনুন', done: 'সম্পন্ন',
+    edit: 'এডিট', duplicate: 'কপি করুন', close: 'বন্ধ', undo: 'ফেরত আনুন', 
     new_tx: 'নতুন লেনদেন', edit_tx: 'লেনদেন এডিট', amount: 'পরিমাণ', title: 'বিবরণ', category: 'ক্যাটাগরি',
     account: 'অ্যাকাউন্ট', date: 'তারিখ', note: 'নোট', from: 'থেকে', to: 'তে', fee: 'চার্জ (ঐচ্ছিক)',
     fee_hint: 'bKash/Nagad ক্যাশ-আউট বা সেন্ড মানি চার্জ — খরচ হিসেবে গণ্য হবে',
@@ -31,7 +41,6 @@ const STRINGS = {
     save_failed: 'সংরক্ষণ হয়নি! ফোনের জায়গা ভরা বা ব্লক। এখনই ব্যাকআপ নিন', not_saved: 'সংরক্ষণ হয়নি — পরিবর্তন শুধু স্ক্রিনে আছে',
     corrupt_title: 'সংরক্ষিত ডেটা পড়া যায়নি', corrupt_body: 'আপনার আগের ডেটা নষ্ট বা অপঠনযোগ্য। সেটি মুছে ফেলা হয়নি, আলাদা করে রাখা আছে। অ্যাপ এখন ফাঁকা অবস্থায় চালু হয়েছে। নিচের বোতামে নষ্ট ডেটা ডাউনলোড করে রাখুন।', corrupt_download: 'নষ্ট ডেটা ডাউনলোড',
     same_account: 'দুটি আলাদা অ্যাকাউন্ট বেছে নিন', need_account: 'আগে একটি অ্যাকাউন্ট যোগ করুন',
-    transfer_note: 'নিজের অ্যাকাউন্টের মধ্যে ট্রান্সফার আয় বা খরচ হিসেবে গণ্য হয় না।',
     // history
     search_ph: 'বিবরণ, নোট, পরিমাণ বা ক্যাটাগরি খুঁজুন', all: 'সব', all_accounts: 'সব অ্যাকাউন্ট',
     all_categories: 'সব ক্যাটাগরি', newest: 'নতুন আগে', oldest: 'পুরনো আগে', biggest: 'বড় আগে',
@@ -80,12 +89,12 @@ const STRINGS = {
     due_on: 'ফেরতের তারিখ', open: 'খোলা',
     // budget
     budget_sub: 'মাসিক সীমা ঠিক করুন', overall_limit: 'মোট মাসিক সীমা', category_limits: 'ক্যাটাগরি সীমা',
-    spent: 'খরচ', left: 'অবশিষ্ট', over: 'বেশি', set_limit: 'সীমা ঠিক করুন', no_limit: 'সীমা নেই',
+    left: 'অবশিষ্ট', over: 'বেশি', set_limit: 'সীমা ঠিক করুন', no_limit: 'সীমা নেই',
     budget_alert: 'বাজেটের {p}% খরচ হয়ে গেছে', budget_over: 'বাজেট ছাড়িয়ে গেছে',
     vs_last_month: 'গত মাসের তুলনায়', remove_limit: 'সীমা সরান', limit_amount: 'মাসিক সীমা',
     // goals
     add_goal: 'নতুন লক্ষ্য', goal_name: 'লক্ষ্যের নাম', target: 'লক্ষ্য', deadline: 'শেষ তারিখ (ঐচ্ছিক)',
-    saved_so_far: 'জমেছে', add_money: 'টাকা জমা', withdraw: 'তুলে নিন', goal_done: 'লক্ষ্য পূরণ!',
+    add_money: 'টাকা জমা', withdraw: 'তুলে নিন', goal_done: 'লক্ষ্য পূরণ!',
     per_month_needed: 'প্রতি মাসে লাগবে', goal_hint: 'লক্ষ্যে জমা শুধু ট্র্যাকিং — অ্যাকাউন্ট ব্যালেন্স বদলায় না।',
     // recurring
     add_recurring: 'নতুন নিয়মিত লেনদেন', frequency: 'কত দিন পর পর', daily: 'প্রতিদিন', weekly: 'প্রতি সপ্তাহে',
@@ -150,8 +159,18 @@ const STRINGS = {
     recent: 'Recent transactions', see_all: 'See all', where_money_went: 'Where the money went',
     needs_attention: 'Needs attention', nothing_yet: 'Nothing here yet',
     first_tx_hint: 'Tap the ＋ button below to add your first transaction.',
+    empty_tx: 'No transactions yet', empty_ledger: 'No loans or dues yet',
+    empty_accounts: 'No accounts yet', empty_accounts_hint: 'Add Cash, a bank or bKash to start tracking balances.',
+    empty_statement: 'No activity in this account yet', empty_statement_hint: 'Transactions you add to this account will show here with a running balance.',
+    empty_goals: 'No savings goals yet', empty_recurring: 'No recurring items yet',
+    empty_budget: 'No limits set yet', empty_budget_hint: 'Set a monthly limit to see how much is left to spend.',
+    empty_reports: 'Nothing to report for this period', empty_reports_hint: 'Reports fill in once you add income or expenses.',
+    empty_cal: 'Nothing on this day', empty_cal_hint: 'Add a transaction for this date.',
+    start_title: 'Set your starting balance', start_body: 'Already have money in Cash or bKash? Enter it first, so your first expense does not show a negative balance.',
+    start_btn: 'Set Cash balance', start_skip: 'Start from zero', opening_hint: 'This account has 0 right now, so this expense will show a negative balance. You can set an opening balance first.',
+    set_look: 'Look', set_money: 'Money and dates', set_privacy: 'Privacy', set_data: 'Data & backup',
     add: 'Add', save: 'Save', save_more: 'Save & add another', cancel: 'Cancel', delete: 'Delete',
-    edit: 'Edit', duplicate: 'Duplicate', close: 'Close', undo: 'Undo', done: 'Done',
+    edit: 'Edit', duplicate: 'Duplicate', close: 'Close', undo: 'Undo', 
     new_tx: 'New transaction', edit_tx: 'Edit transaction', amount: 'Amount', title: 'Description', category: 'Category',
     account: 'Account', date: 'Date', note: 'Note', from: 'From', to: 'To', fee: 'Fee / charge (optional)',
     fee_hint: 'bKash/Nagad cash-out or send-money charge — counted as an expense',
@@ -161,7 +180,6 @@ const STRINGS = {
     save_failed: 'NOT saved! Phone storage is full or blocked. Download a backup now', not_saved: 'Not saved — changes exist only on screen',
     corrupt_title: 'Saved data could not be read', corrupt_body: 'Your earlier data is damaged or unreadable. It was NOT deleted — a separate copy is kept. The app started empty. Tap below to download the damaged data and keep it safe.', corrupt_download: 'Download damaged data',
     same_account: 'Pick two different accounts', need_account: 'Add an account first',
-    transfer_note: 'Transfers between your own accounts are not income or expense.',
     search_ph: 'Search description, note, amount or category', all: 'All', all_accounts: 'All accounts',
     all_categories: 'All categories', newest: 'Newest', oldest: 'Oldest', biggest: 'Largest',
     clear_filters: 'Clear filters', no_match: 'No transactions match', results: 'transactions',
@@ -206,11 +224,11 @@ const STRINGS = {
     net_position: 'Net dues', delete_person_confirm: 'Delete this person and all their entries?',
     due_on: 'Due', open: 'Open',
     budget_sub: 'Set monthly limits', overall_limit: 'Overall monthly limit', category_limits: 'Category limits',
-    spent: 'Spent', left: 'Left', over: 'Over', set_limit: 'Set limit', no_limit: 'No limit',
+    left: 'Left', over: 'Over', set_limit: 'Set limit', no_limit: 'No limit',
     budget_alert: '{p}% of budget used', budget_over: 'Over budget',
     vs_last_month: 'vs last month', remove_limit: 'Remove limit', limit_amount: 'Monthly limit',
     add_goal: 'New goal', goal_name: 'Goal name', target: 'Target', deadline: 'Deadline (optional)',
-    saved_so_far: 'Saved', add_money: 'Add money', withdraw: 'Withdraw', goal_done: 'Goal reached!',
+    add_money: 'Add money', withdraw: 'Withdraw', goal_done: 'Goal reached!',
     per_month_needed: 'Needed per month', goal_hint: 'Goal savings are tracking only — they do not change account balances.',
     add_recurring: 'New recurring', frequency: 'Repeats', daily: 'Daily', weekly: 'Weekly',
     monthly: 'Monthly', yearly: 'Yearly', next_due: 'Next date', end_date: 'End date (optional)',
@@ -256,14 +274,11 @@ const STRINGS = {
     ins_unusual: '{n} expenses were much bigger than usual'
   }
 };
-
 let LANG = 'bn';
-
 function setLang(lang) {
   LANG = STRINGS[lang] ? lang : 'bn';
   document.documentElement.lang = LANG;
 }
-
 /** Translate a key. `vars` fills {placeholders}. */
 function t(key, vars) {
   let s = (STRINGS[LANG] && STRINGS[LANG][key]) || STRINGS.en[key] || key;

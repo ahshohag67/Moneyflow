@@ -32,6 +32,15 @@ function countUpBalance() {
   requestAnimationFrame(step);
 }
 
+/** Period chip row: scroll the chosen chip into view and fade the edge that still has more chips. */
+function initPills(el) {
+  const sync = () => { el.classList.toggle('at-start', el.scrollLeft <= 2); el.classList.toggle('at-end', el.scrollLeft + el.clientWidth >= el.scrollWidth - 2); };
+  el.addEventListener('scroll', sync, { passive: true });
+  const on = $('.pill.on', el);
+  if (on && on.offsetLeft + on.offsetWidth > el.clientWidth - 8) el.scrollLeft = on.offsetLeft + on.offsetWidth - el.clientWidth + 24;   // only if the chosen chip is out of sight
+  sync();
+}
+
 function render() {
   const { name, id } = currentRoute();
   const main = $('#main');
@@ -49,6 +58,7 @@ function render() {
   const nav = NAV_OF[name] || 'more';
   $$('.bottom-nav a').forEach(a => a.classList.toggle('on', a.dataset.nav === nav));
   renderChrome();
+  $$('.pills').forEach(initPills);
   if (name === 'person') { history.replaceState(null, '', '#ledger'); lastRouteKey = 'ledger/'; if (getPerson(id)) openPersonSheet(id); }
 }
 
@@ -131,6 +141,9 @@ document.addEventListener('click', e => {
     case 'statement': printStatement(id); return;
     case 'add-goal': openGoalForm(); return;
     case 'add-recurring': openRecurringForm(); return;
+    case 'add-tx': openTxForm(null, name === 'account' && id ? { accountId: id } : (name === 'calendar' && ui.calDay ? { date: ui.calDay } : null)); return;
+    case 'start-set': { const acc = db.accounts.find(x => !x.archived && x.type === 'cash') || db.accounts.find(x => !x.archived); if (acc) openAccountForm(acc); return; }
+    case 'start-skip': db.settings.startGuideDone = true; afterChange(); return;
   }
 
   switch (el.id) {
@@ -348,12 +361,12 @@ function printStatement(accountId) {
   if (acc) {
     const moves = accountMovements().filter(m => m.accountId === acc.id).sort((a, b) => a.date.localeCompare(b.date));
     let run = Number(acc.opening) || 0;
-    rowsHtml = moves.map(m => { run += m.amount; return `<tr><td>${m.date}</td><td>${m.debt ? esc(t(m.ref.type) + ' · ' + (getPerson(m.ref.personId)?.name || '')) : esc(txTitle(m.ref))}</td><td class="r">${money(m.amount, { sign: true })}</td><td class="r">${money(run)}</td></tr>`; }).join('');
+    rowsHtml = moves.map(m => { run += m.amount; return `<tr><td>${esc(m.date)}</td><td>${m.debt ? esc(t(m.ref.type) + ' · ' + (getPerson(m.ref.personId)?.name || '')) : esc(txTitle(m.ref))}</td><td class="r">${money(m.amount, { sign: true })}</td><td class="r">${money(run)}</td></tr>`; }).join('');
     rowsHtml = `<tr><th>${t('date')}</th><th>${t('title')}</th><th class="r">${t('amount')}</th><th class="r">${t('total_balance')}</th></tr>` + rowsHtml;
   } else {
     const list = db.transactions.filter(x => inRange(x.date, range)).sort((a, b) => a.date.localeCompare(b.date));
     rowsHtml = `<tr><th>${t('date')}</th><th>${t('title')}</th><th>${t('category')}</th><th>${t('account')}</th><th class="r">${t('amount')}</th></tr>` +
-      list.map(x => `<tr><td>${x.date}</td><td>${esc(txTitle(x))}</td><td>${x.categoryId ? esc(catName(getCategory(x.categoryId))) : t(x.type)}</td><td>${esc(getAccount(x.accountId)?.name || '')}${x.toAccountId ? ' → ' + esc(getAccount(x.toAccountId)?.name || '') : ''}</td><td class="r">${x.type === 'income' ? '+' : x.type === 'expense' ? '−' : ''}${money(x.amount)}</td></tr>`).join('');
+      list.map(x => `<tr><td>${esc(x.date)}</td><td>${esc(txTitle(x))}</td><td>${x.categoryId ? esc(catName(getCategory(x.categoryId))) : esc(t(x.type))}</td><td>${esc(getAccount(x.accountId)?.name || '')}${x.toAccountId ? ' → ' + esc(getAccount(x.toAccountId)?.name || '') : ''}</td><td class="r">${x.type === 'income' ? '+' : x.type === 'expense' ? '−' : ''}${money(x.amount)}</td></tr>`).join('');
   }
   const html = `<div class="print-sheet">
     <h1>MoneyFlow — ${acc ? esc(acc.name) + ' · ' : ''}${t('statement')}</h1>
@@ -424,18 +437,21 @@ function showLock() {
   return new Promise(resolve => {
     const el = document.createElement('div');
     el.className = 'lock';
-    el.innerHTML = `<div class="lock-box">${ICON.leaf}<h1>MoneyFlow</h1><p>${t('enter_pin')}</p>
-      <input inputmode="numeric" maxlength="4" class="pin-input" autofocus aria-label="${t('enter_pin')}"><small class="lock-err"></small></div>`;
+    el.innerHTML = `<div class="lock-box">${ICON.leaf}<h1>MoneyFlow</h1><p>${esc(t('enter_pin'))}</p>
+      <input inputmode="numeric" maxlength="4" class="pin-input" autofocus aria-label="${esc(t('enter_pin'))}"><small class="lock-err"></small></div>`;
     document.body.appendChild(el);
     const inp = $('input', el), err = $('.lock-err', el);
     setTimeout(() => inp.focus(), 50);
-    const tick = setInterval(() => { err.textContent = pinMessage(); }, 1000);
-    err.textContent = pinMessage();
+    let wrong = false;   // the "Wrong PIN" message stays until the person types again (the timer only refreshes the wait countdown)
+    const show = () => { if (pinWaitSeconds() > 0) wrong = false; err.textContent = pinMessage(wrong ? false : undefined); };
+    const tick = setInterval(show, 1000);
+    show();
     inp.addEventListener('input', async () => {
+      if (inp.value.length > 0 && inp.value.length < 4) { if (wrong) { wrong = false; show(); } return; }
       if (inp.value.length < 4) return;
       const res = await checkPin(inp.value);
       if (res === true) { clearInterval(tick); el.remove(); resolve(); }
-      else { err.textContent = pinMessage(res); inp.value = ''; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 400); }
+      else { wrong = res === false; err.textContent = pinMessage(res); inp.value = ''; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 400); }
     });
   });
 }

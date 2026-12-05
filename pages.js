@@ -16,8 +16,9 @@ function pageHead(title, eyebrow, backTo, action) {
   </div>`;
 }
 
-function emptyState(text, hint) {
-  return `<div class="empty">${ICON.leaf}<p>${esc(text)}</p>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
+/** Empty screen: own text, a short hint, and one button that does the obvious next thing. action = [label, 'data-attr="value"']. */
+function emptyState(text, hint, action) {
+  return `<div class="empty">${ICON.leaf}<p>${esc(text)}</p>${hint ? `<small>${esc(hint)}</small>` : ''}${action ? `<button class="btn primary empty-act" ${action[1]}>${esc(action[0])}</button>` : ''}</div>`;
 }
 
 function txTitle(tx) {
@@ -64,6 +65,14 @@ function statusBadge(status) {
 }
 
 /* ---------- home ---------- */
+
+/** First run: every account is at 0 and nothing is recorded, so the first expense would show a negative balance. Offer to set the real starting money first. */
+function needsStartGuide() { return !db.settings.startGuideDone && !db.transactions.length && !db.debts.length && db.accounts.every(a => !(Number(a.opening) || 0)); }
+function startGuideCard() {
+  if (!needsStartGuide()) return '';
+  return `<section class="card start-guide"><b>${esc(t('start_title'))}</b><p>${esc(t('start_body'))}</p>
+    <div class="action-row"><button class="btn primary" data-action="start-set">${esc(t('start_btn'))}</button><button class="btn ghost" data-action="start-skip">${esc(t('start_skip'))}</button></div></section>`;
+}
 
 function attentionItems() {
   const items = [];
@@ -130,7 +139,7 @@ function renderHome() {
     <div class="card stat income"><span class="stat-icon">${ICON.arrowDown}</span><small>${t('income')}</small><b>${money(tot.income)}</b></div>
     <div class="card stat expense"><span class="stat-icon">${ICON.arrowUp}</span><small>${t('expense')}</small><b>${money(tot.expense)}</b></div>
   </section>
-  <div class="net-line"><span>${t('net')} <b class="${tot.net < 0 ? 'neg' : 'pos'}">${money(tot.net, { sign: true })}</b></span>${tot.rate !== null ? `<span>${t('savings_rate')} <b>${num(tot.rate, 0)}%</b></span>` : ''}<button class="link" data-action="explain" aria-label="${t('explain_title')}">ⓘ</button></div>
+  <div class="net-line"><span>${t('net')} <b class="${tot.net < 0 ? 'neg' : 'pos'}">${money(tot.net, { sign: true })}</b></span>${tot.rate !== null ? `<span>${t('savings_rate')} <b>${num(tot.rate, 0)}%</b></span>` : ''}<button class="link info-btn" data-action="explain" aria-label="${t('explain_title')}">ⓘ</button></div>
   ${fc && fc.left > 0 && fc.enough ? `<section class="card forecast"><span class="bubble">${ICON.leaf}</span><span class="row-main"><small>${t('forecast')}</small><b class="${fc.balance < 0 ? 'neg' : ''}">${money(fc.balance, { hide: true })}</b><small>${t('forecast_sub', { s: money(fc.spend), d: num(fc.left, 0) })}</small></span></section>` : ''}
 
   ${attn.length ? `<section class="block"><div class="block-head"><h2>${t('needs_attention')}</h2></div><div class="card list">${attn.join('')}</div></section>` : ''}
@@ -150,9 +159,10 @@ function renderHome() {
       <ul class="legend">${cats.slice(0, 5).map(c => `<li><i style="background:${c.cat?.color || '#888'}"></i><span>${c.cat?.icon || ''} ${esc(catName(c.cat))}</span><b>${num(Math.round(c.amount / tot.expense * 100), 0)}%</b></li>`).join('')}</ul>
     </div></section>` : ''}
 
+  ${startGuideCard()}
   <section class="block">
     <div class="block-head"><h2>${t('recent')}</h2>${recent.length ? `<a href="#tx" class="link">${t('see_all')} →</a>` : ''}</div>
-    ${recent.length ? `<div class="card list">${recent.map(txRow).join('')}</div>` : emptyState(t('nothing_yet'), t('first_tx_hint'))}
+    ${recent.length ? `<div class="card list">${recent.map(txRow).join('')}</div>` : emptyState(t('empty_tx'), t('first_tx_hint'), [t('new_tx'), 'data-action="add-tx"'])}
   </section>`;
 }
 
@@ -193,7 +203,7 @@ const moreButton = (key, shown, total) => shown >= total ? '' :
 
 function historyList() {
   const list = filteredTx();
-  if (!list.length) return emptyState(db.transactions.length ? t('no_match') : t('nothing_yet'), db.transactions.length ? '' : t('first_tx_hint'));
+  if (!list.length) return (db.transactions.length ? emptyState(t('no_match')) : emptyState(t('empty_tx'), t('first_tx_hint'), [t('new_tx'), 'data-action="add-tx"']));
   const exp = list.reduce((s, x) => s + (x.type === 'expense' ? x.amount : 0) + (Number(x.fee) || 0), 0);
   const inc = list.reduce((s, x) => s + (x.type === 'income' ? x.amount : 0), 0);
   let html = `<div class="list-summary"><span>${num(list.length, 0)} ${t('results')}</span><span><b class="amt income">+${money(inc)}</b> · <b class="amt expense">−${money(exp)}</b></span></div>`;
@@ -257,7 +267,7 @@ function renderLedger() {
       <span class="avatar">${esc(p.name.slice(0, 1).toUpperCase())}</span>
       <span class="row-main"><b>${p.priority === 'high' ? '⭐ ' : ''}${esc(p.name)}</b><small>${s.net === 0 ? t('settled') : (s.net > 0 ? t('they_owe') : t('i_owe'))}${s.due ? ' · ' + t('due_on') + ' ' + fmtDate(s.due) : ''}</small></span>
       <span class="row-end"><b class="amt ${s.net > 0 ? 'pos' : s.net < 0 ? 'neg' : 'neutral'}">${money(Math.abs(s.net))}</b>${statusBadge(s.status)}</span>
-    </button>`).join('')}</div>` : emptyState(t('nothing_yet'), t('ledger_rule'))}
+    </button>`).join('')}</div>` : emptyState(t('empty_ledger'), t('ledger_rule'), [t('add_person'), 'data-action="person"'])}
   <p class="hint center">${t('ledger_rule')}</p>`;
 }
 
@@ -298,7 +308,7 @@ function renderAccounts() {
   return `
   ${pageHead(t('accounts'), '', 'more', `<button class="link" data-action="add-account">＋ ${t('add')}</button>`)}
   <section class="card balance-card slim"><div class="card-label">${t('total_balance')}</div><div class="big-num">${money(balanceGroups().total, { hide: true })}</div><small class="muted">${t('across_accounts')}</small></section>
-  <div class="card list">${active.map(row).join('') || emptyState(t('nothing_yet'))}</div>
+  <div class="card list">${active.map(row).join('') || emptyState(t('empty_accounts'), t('empty_accounts_hint'), [t('add_account'), 'data-action="add-account"'])}</div>
   ${archived.length ? `<details class="archived"><summary>${t('archived')} (${num(archived.length, 0)})</summary><div class="card list">${archived.map(row).join('')}</div></details>` : ''}`;
 }
 
@@ -327,7 +337,7 @@ function renderAccount(id) {
     const attr = m.debt ? `data-debt="${esc(ref.id)}"` : `data-tx="${esc(ref.id)}"`;
     return `<button class="row" ${attr}><span class="row-main"><b>${title}</b><small>${fmtDate(m.date, true)}</small></span>
       <span class="row-end"><b class="amt ${m.amount < 0 ? 'expense' : 'income'}">${money(m.amount, { sign: true })}</b><small>${money(running)}</small></span></button>`;
-  }).join('')}</div>${moreButton('statement', Math.min(pageLimit('statement', id), withRun.length), withRun.length)}` : emptyState(t('nothing_yet'))}`;
+  }).join('')}</div>${moreButton('statement', Math.min(pageLimit('statement', id), withRun.length), withRun.length)}` : emptyState(t('empty_statement'), t('empty_statement_hint'), [t('new_tx'), 'data-action="add-tx"'])}`;
 }
 
 /* ---------- budget ---------- */
@@ -352,6 +362,7 @@ function renderBudget() {
     ${st.overall ? progress(st.overall.pct) + `<small class="muted">${num(st.overall.pct, 0)}% · ${money(st.overall.limit)}</small>` : ''}
     ${change !== null ? `<small class="muted">${t('vs_last_month')}: <b class="${change > 0 ? 'neg' : 'pos'}">${change > 0 ? '+' : ''}${num(change, 0)}%</b></small>` : ''}
   </button>
+  ${!st.overall && !Object.keys(db.budgets.categories).length ? emptyState(t('empty_budget'), t('empty_budget_hint'), [t('set_limit'), 'data-limit=""']) : ''}
   <div class="block-head"><h2>${t('category_limits')}</h2></div>
   <div class="card list">${cats.map(({ c, limit, spent }) => {
     const pct = limit ? Math.round(spent / limit * 100) : 0;
@@ -384,7 +395,7 @@ function renderGoals() {
       <div class="action-row"><button class="btn tiny primary" data-goal-add="${esc(g.id)}">＋ ${t('add_money')}</button><button class="btn tiny ghost" data-goal-wd="${esc(g.id)}">${t('withdraw')}</button></div>
       ${g.entries.length ? `<details><summary>${t('entries')} (${num(g.entries.length, 0)})</summary><ul class="mini-list">${g.entries.slice().reverse().map(e => `<li><span>${fmtDate(e.date, true)}${e.note ? ' · ' + esc(e.note) : ''}</span><b class="${e.amount < 0 ? 'neg' : 'pos'}">${money(e.amount, { sign: true })}</b><button class="icon-btn tiny" data-goal-entry-del="${esc(g.id)}:${esc(e.id)}" aria-label="${t('delete')}">${ICON.x}</button></li>`).join('')}</ul></details>` : ''}
     </section>`;
-  }).join('') : emptyState(t('nothing_yet'), t('goal_hint'))}`;
+  }).join('') : emptyState(t('empty_goals'), t('goal_hint'), [t('add_goal'), 'data-action="add-goal"'])}`;
 }
 
 /* ---------- recurring ---------- */
@@ -401,7 +412,7 @@ function renderRecurring() {
       <span class="row-main"><b>${esc(r.title)}</b><small>${t(r.freq)} · ${r.paused ? t('paused') : t('next_due') + ' ' + fmtDate(r.next)}${r.auto ? ' · ' + t('auto_record') : ''}</small></span></button>
       <span class="row-end"><b class="amt ${r.type}">${r.type === 'income' ? '+' : '−'}${money(r.amount)}</b><button class="btn tiny ghost" data-rec-pause="${esc(r.id)}">${r.paused ? t('resume') : t('pause')}</button></span>
     </div>`;
-  }).join('')}</div>` : emptyState(t('nothing_yet'), t('auto_hint'))}`;
+  }).join('')}</div>` : emptyState(t('empty_recurring'), t('auto_hint'), [t('add_recurring'), 'data-action="add-recurring"'])}`;
 }
 
 /* ---------- calendar ---------- */
@@ -446,7 +457,7 @@ function renderCalendar() {
       ${mk.length ? `<div class="card list">${mk.map(x => x.kind === 'rec'
         ? `<button class="row" data-rec-edit="${esc(x.r.id)}"><span class="bubble">${ICON.repeat}</span><span class="row-main"><b>${esc(x.r.title)}</b><small>${t('upcoming')} · ${t(x.r.freq)}</small></span><b class="amt ${x.r.type}">${money(x.r.amount)}</b></button>`
         : `<a class="row" href="#person/${esc(x.p.id)}"><span class="bubble">${ICON.people}</span><span class="row-main"><b>${esc(x.p.name)}</b><small>${t('due_on')} · ${x.s.net > 0 ? t('they_owe') : t('i_owe')}</small></span><b class="amt">${money(Math.abs(x.s.net))}</b></a>`).join('')}</div>` : ''}
-      ${txs.length ? `<div class="card list">${txs.map(txRow).join('')}</div>` : (mk.length ? '' : emptyState(t('nothing_yet')))}`;
+      ${txs.length ? `<div class="card list">${txs.map(txRow).join('')}</div>` : (mk.length ? '' : emptyState(t('empty_cal'), t('empty_cal_hint'), [t('new_tx'), 'data-action="add-tx"']))}`;
   }
   return `
   ${pageHead(t('calendar'), '', 'more')}
@@ -532,11 +543,12 @@ function renderReports() {
   ${mode === 'custom'
     ? `<div class="field-row rep-range"><div class="field"><label>${t('date_from')}</label><input type="date" id="repFrom" value="${esc(range[0])}"></div><div class="field"><label>${t('date_to')}</label><input type="date" id="repTo" value="${esc(range[1])}"></div></div>`
     : `<div class="month-nav"><button class="icon-btn" data-rref="${esc(prevRef)}">${ICON.back}</button><b>${label}</b><button class="icon-btn" data-rref="${esc(nextRef)}">${ICON.chevron}</button></div>`}
+  ${tot.income === 0 && tot.expense === 0 ? emptyState(t('empty_reports'), t('empty_reports_hint'), [t('new_tx'), 'data-action="add-tx"']) : ''}
   <section class="duo">
     <div class="card stat income"><small>${t('income')}</small><b>${money(tot.income)}</b></div>
     <div class="card stat expense"><small>${t('expense')}</small><b>${money(tot.expense)}</b></div>
   </section>
-  <div class="net-line"><span>${t('net')} <b class="${tot.net < 0 ? 'neg' : 'pos'}">${money(tot.net, { sign: true })}</b></span>${tot.rate !== null ? `<span>${t('savings_rate')} <b>${num(tot.rate, 0)}%</b></span>` : ''}<button class="link" data-action="explain" aria-label="${t('explain_title')}">ⓘ</button></div>
+  <div class="net-line"><span>${t('net')} <b class="${tot.net < 0 ? 'neg' : 'pos'}">${money(tot.net, { sign: true })}</b></span>${tot.rate !== null ? `<span>${t('savings_rate')} <b>${num(tot.rate, 0)}%</b></span>` : ''}<button class="link info-btn" data-action="explain" aria-label="${t('explain_title')}">ⓘ</button></div>
 
   ${insights.length ? `<section class="block"><div class="block-head"><h2>${t('insights')}</h2></div><div class="card insights">${insights.map(i => `<p>${ICON.leaf}<span>${esc(i)}</span></p>`).join('')}</div></section>` : ''}
 
@@ -590,17 +602,24 @@ function renderSettings() {
   const seg = (name, opts) => `<div class="seg small" data-setting="${esc(name)}">${opts.map(([v, l]) => `<button data-value="${esc(v)}" class="${String(s[name]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   return `
   ${pageHead(t('settings'), '', 'more')}
+  <div class="block-head set-head"><h2>${t('set_look')}</h2></div>
   <div class="card settings">
     <div class="set-row"><span>${ICON.globe}${t('language')}</span>${seg('lang', [['bn', 'বাংলা'], ['en', 'English']])}</div>
     <div class="set-row col"><span>${ICON.sun}${t('theme')}</span><div class="theme-grid" data-setting="theme">${Object.keys(THEMES).map(k => [k, THEMES[k]]).map(([k, th]) => `<button data-value="${esc(k)}" class="${s.theme === k ? 'on' : ''}"><i class="sw" style="background:${th ? th.bg : 'linear-gradient(135deg,#efe5d3 50%,#1b1b1a 50%)'};--sw-ac:${th ? th.ac : '#85704f'}"></i>${esc(t('th_' + k))}</button>`).join('')}</div></div>
     <div class="set-row"><span>${t('motion')}</span>${seg('motion', [['on', t('on')], ['off', t('off')]])}</div>
     <div class="set-row"><span>৳ ${t('digits')}</span>${seg('digits', [['latin', t('digits_latin')], ['bn', t('digits_bn')]])}</div>
+  </div>
+  <div class="block-head set-head"><h2>${t('set_money')}</h2></div>
+  <div class="card settings">
     <div class="set-row"><span>${ICON.cal}${t('week_start')}</span>${seg('weekStart', [[6, t('sat')], [0, t('sun')], [1, t('mon')]])}</div>
     <div class="set-row"><span>${t('currency')}</span><span class="cur-pick"><select id="currencySel" aria-label="${t('currency')}">${CURRENCIES.map(c => `<option value="${esc(c)}" ${s.currency === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="__custom" ${CURRENCIES.includes(s.currency) ? '' : 'selected'}>${t('cur_custom')}</option></select><input id="currency" value="${esc(s.currency)}" maxlength="4" class="short-input" ${CURRENCIES.includes(s.currency) ? 'hidden' : ''} aria-label="${t('cur_custom')}"></span></div>
+  </div>
+  <div class="block-head set-head"><h2>${t('set_privacy')}</h2></div>
+  <div class="card settings">
     <div class="set-row col"><span>${ICON.eyeOff}${t('hide_balance')}</span><div class="plain-list">${HIDE_PLACES.map(k => `<label class="set-row switch-row"><span>${t('hide_' + k)}</span><input type="checkbox" data-hide-place="${k}" ${s.hide[k] ? 'checked' : ''}><i></i></label>`).join('')}<small class="muted">${t('hide_acc_note')}</small></div></div>
     <div class="set-row"><span>${ICON.lock}${t('app_lock')}</span><button class="btn tiny ghost" id="pinBtn">${s.pin ? t('remove_pin') : t('set_pin')}</button></div>
   </div>
-  <div class="block-head"><h2>${t('data')}</h2><small class="muted">${t('last_backup')}: ${s.lastBackup ? fmtDate(isoDate(new Date(s.lastBackup)), true) : t('never')}</small></div>
+  <div class="block-head set-head"><h2>${t('set_data')}</h2><small class="muted">${t('last_backup')}: ${s.lastBackup ? fmtDate(isoDate(new Date(s.lastBackup)), true) : t('never')}</small></div>
   <div class="card list">
     <button class="row" id="doBackup"><span class="bubble">${ICON.download}</span><span class="row-main"><b>${t('backup')}</b></span></button>
     <label class="row" for="restoreFile"><span class="bubble">${ICON.upload}</span><span class="row-main"><b>${t('restore')}</b></span></label>
