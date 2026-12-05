@@ -15,6 +15,7 @@ function currentRoute() {
 /* ---------- render ---------- */
 
 let lastRouteKey = '';
+let enterTimer = 0;
 
 /** Home total counts up once when the Home screen opens. The final text is always the exact value (never changed by the effect). */
 function countUpBalance() {
@@ -38,9 +39,13 @@ function render() {
   if (name === 'person') html = renderPerson(id);
   else if (name === 'account') html = renderAccount(id);
   else html = ROUTES[name]();
+  const keepY = window.scrollY;                       // same screen redrawn after a tap: stay exactly where you were
   main.innerHTML = html;
   const routeKey = name + '/' + (id || '');
-  if (routeKey !== lastRouteKey) { lastRouteKey = routeKey; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); countUpBalance(); }   // fade-in only on a new screen, not after every tap
+  if (routeKey !== lastRouteKey) {                    // fade-in only on a new screen, not after every tap
+    lastRouteKey = routeKey; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); countUpBalance();
+    clearTimeout(enterTimer); enterTimer = setTimeout(() => main.classList.remove('enter'), 1000);   // animation is over: later redraws must not replay it
+  } else if (window.scrollY !== keepY) window.scrollTo(0, keepY);
   const nav = NAV_OF[name] || 'more';
   $$('.bottom-nav a').forEach(a => a.classList.toggle('on', a.dataset.nav === nav));
   renderChrome();
