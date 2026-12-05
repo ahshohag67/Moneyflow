@@ -13,8 +13,10 @@
 
 const STORAGE_KEY = 'moneyflow_v2';
 
-const ACCOUNT_TYPES = ['cash', 'bank', 'bkash', 'nagad', 'rocket', 'upay', 'savings', 'other'];
-const ACCOUNT_ICONS = { cash: '💵', bank: '🏦', bkash: '📱', nagad: '📱', rocket: '📱', upay: '📱', savings: '🐖', other: '👛' };
+const ACCOUNT_TYPES = ['cash', 'bank', 'bkash', 'nagad', 'rocket', 'upay', 'card', 'savings', 'crypto', 'other'];
+const ACCOUNT_ICONS = { cash: '💵', bank: '🏦', bkash: '📱', nagad: '📱', rocket: '📱', upay: '📱', card: '💳', savings: '🐖', crypto: '🪙', other: '👛' };
+const HIDE_PLACES = ['home', 'accounts', 'ledger', 'history', 'reports'];
+const CURRENCIES = ['৳', '$', '€', '£', '₹', '¥', 'Rs', 'AED', 'SAR', 'RM', 'S$', 'C$', 'A$', '₿'];
 const MOBILE_TYPES = ['bkash', 'nagad', 'rocket', 'upay'];
 const COLORS = ['#a8c098', '#d9b26f', '#8fb5c9', '#d98f7e', '#b79fd1', '#7fc4a8', '#e0a3b8', '#c9c27a', '#9aa6b3', '#e3c09b'];
 
@@ -37,6 +39,19 @@ const DEFAULT_INCOME = [
   ['refund', 'Refund', 'রিফান্ড', '↩️'], ['other_income', 'Other income', 'অন্যান্য আয়', '✨']
 ];
 
+// Extra categories the person can add with one tap: [id, English, Bangla, icon]
+const SUGGESTED_EXPENSE = [
+  ['bazar', 'Groceries', 'বাজার', '🛒'], ['tea_snacks', 'Tea & Snacks', 'চা-নাস্তা', '☕'], ['electricity', 'Electricity', 'বিদ্যুৎ বিল', '💡'], ['gas', 'Gas', 'গ্যাস', '🔥'], ['water', 'Water', 'পানি', '🚰'],
+  ['internet', 'Internet', 'ইন্টারনেট', '🌐'], ['medicine', 'Medicine', 'ওষুধ', '💊'], ['doctor', 'Doctor', 'ডাক্তার', '🩺'], ['clothes', 'Clothes', 'পোশাক', '👕'], ['haircut', 'Haircut / Salon', 'সেলুন', '💈'],
+  ['donation', 'Donation / Zakat', 'দান / যাকাত', '🤲'], ['insurance', 'Insurance', 'বিমা', '🛡️'], ['loan_emi', 'Loan EMI', 'ঋণের কিস্তি', '🏦'], ['tax', 'Tax', 'কর', '🧾'], ['fuel', 'Fuel', 'জ্বালানি', '⛽'],
+  ['home_items', 'Home items', 'ঘরের জিনিস', '🪑'], ['electronics', 'Electronics', 'ইলেকট্রনিক্স', '🔌'], ['gym', 'Gym', 'জিম', '🏋️'], ['books', 'Books', 'বই', '📖'], ['software', 'Software', 'সফটওয়্যার', '💾'],
+  ['biz_expense', 'Business expense', 'ব্যবসার খরচ', '🏪'], ['investment', 'Investment', 'বিনিয়োগ', '📈'], ['crypto_buy', 'Crypto', 'ক্রিপ্টো', '🪙']
+];
+const SUGGESTED_INCOME = [
+  ['bonus', 'Bonus', 'বোনাস', '🎉'], ['commission', 'Commission', 'কমিশন', '🤝'], ['rent_income', 'Rent received', 'ভাড়া আয়', '🏠'], ['cashback', 'Cashback', 'ক্যাশব্যাক', '💸'],
+  ['interest', 'Interest', 'সুদ / মুনাফা', '🏦'], ['salami', 'Salami', 'সালামি', '🧧'], ['dividend', 'Dividend', 'লভ্যাংশ', '📊']
+];
+
 function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
@@ -47,7 +62,7 @@ function freshDb() {
   DEFAULT_INCOME.forEach(([id, en, bn, icon], i) => cats.push({ id, name: en, nameBn: bn, icon, kind: 'income', color: COLORS[(i + 3) % COLORS.length], builtin: true, archived: false }));
   return {
     version: 2,
-    settings: { lang: 'bn', theme: 'system', motion: 'on', currency: '৳', digits: 'latin', weekStart: 6, hideBalance: false, hideMfs: false, pin: null, lastBackup: null },
+    settings: { lang: 'en', theme: 'system', motion: 'on', currency: '৳', digits: 'latin', weekStart: 6, hide: { home: false, accounts: false, ledger: false, history: false, reports: false }, pin: null, lastBackup: null },
     accounts: [
       { id: uid(), name: 'Cash', type: 'cash', opening: 0, color: COLORS[0], archived: false, created: Date.now() },
       { id: uid(), name: 'bKash', type: 'bkash', opening: 0, color: COLORS[3], archived: false, created: Date.now() + 1 }
@@ -101,6 +116,34 @@ function loadDb() {
 
 /** Fill in anything missing (e.g. data from an older version or a hand-edited backup). */
 
+/** Same person = same name, ignoring capital letters and extra spaces ("Polash", " polash ", "POLASH"). */
+function nameKey(n) { return String(n || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+
+/** Old data may hold two cards for one person. Merge them: entries move to the first card, nothing is deleted or re-counted. */
+function mergeDuplicatePeople(d) {
+  const keep = {}, order = { high: 0, normal: 1, low: 2 };
+  const people = [];
+  d.people.forEach(p => {
+    if (!p || typeof p !== 'object') { people.push(p); return; }
+    const k = nameKey(p.name);
+    if (!k || !keep[k]) { if (k) keep[k] = p; people.push(p); return; }
+    const first = keep[k];
+    d.debts.forEach(x => { if (x && x.personId === p.id) x.personId = first.id; });
+    if (!first.phone && p.phone) first.phone = p.phone;
+    if (!first.note && p.note) first.note = p.note;
+    if ((order[p.priority] ?? 1) < (order[first.priority] ?? 1)) first.priority = p.priority;
+  });
+  d.people = people;
+}
+
+/** "I gave" / "I took" -> the entry type to store. If they already owe me and I take, that is them paying back, and so on.
+ *  This keeps the stored data and the maths exactly as before; only the screen got simpler. */
+function resolveDebtType(personId, dir) {
+  const out = personId ? personOutstanding(personId) : { receivable: 0, payable: 0 };
+  if (dir === 'gave') return out.payable > 0 ? 'paid_back' : 'gave';
+  return out.receivable > 0 ? 'got_back' : 'took';
+}
+
 function normalizeDb(data) {
   const base = freshDb();
   const out = Object.assign({}, base, data);
@@ -112,12 +155,19 @@ function normalizeDb(data) {
   // make sure the built-in "fees" category exists (transfer charges use it)
   // Stored colours / icons / currency end up inside HTML: keep only harmless values.
   out.settings.currency = safeCurrency(out.settings.currency);
-  out.settings.hideMfs = out.settings.hideMfs === true;
+  // "Hide balances" is now one switch per place. Old single switch -> all places; old "hide MFS" -> those accounts get hideHome.
+  const oldHide = out.settings.hideBalance === true, oldMfs = out.settings.hideMfs === true;
+  const rawHide = (data.settings || {}).hide, hh = rawHide && typeof rawHide === 'object' ? rawHide : {};
+  out.settings.hide = {}; HIDE_PLACES.forEach(k => { out.settings.hide[k] = k in hh ? hh[k] === true : oldHide; });
+  delete out.settings.hideBalance; delete out.settings.hideMfs;
+  out.accounts.forEach(a => { if (a && typeof a === 'object') { a.hideHome = a.hideHome === true || (oldMfs && MOBILE_TYPES.includes(a.type)); if (!ACCOUNT_TYPES.includes(a.type)) a.type = 'other'; } });
   const oldTheme = { dark: 'night', light: 'paper' };
   if (oldTheme[out.settings.theme]) out.settings.theme = oldTheme[out.settings.theme];                  // old two-theme app
   if (out.settings.theme !== 'system' && !THEMES[out.settings.theme]) out.settings.theme = 'system';
   out.settings.motion = out.settings.motion === 'off' ? 'off' : 'on';
+  out.transactions.forEach(x => { if (x && typeof x === 'object' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(x.time || ''))) delete x.time; });
   out.people.forEach(p => { if (p && typeof p === 'object' && !['high', 'normal', 'low'].includes(p.priority)) p.priority = 'normal'; });
+  mergeDuplicatePeople(out);
   out.accounts.forEach((a, i) => { if (a && typeof a === 'object') { a.color = safeColor(a.color, COLORS[i % COLORS.length]); a.opening = Number.isFinite(Number(a.opening)) ? Number(a.opening) : 0; } });
   out.categories.forEach((c, i) => { if (c && typeof c === 'object') { c.color = safeColor(c.color, COLORS[i % COLORS.length]); c.icon = safeIcon(c.icon, '📦'); } });
   out.goals.forEach((g, i) => { if (g && typeof g === 'object') g.color = safeColor(g.color, COLORS[i % COLORS.length]); });
@@ -246,18 +296,20 @@ function balancesByAccount() {
 
 function balanceGroups() {
   const bal = balancesByAccount();
-  const g = { total: 0, cash: 0, bank: 0, mobile: 0, savings: 0 };
+  const g = { total: 0, cash: 0, bank: 0, mobile: 0, other: 0, savings: 0 };
+  const home = { cash: 0, bank: 0, mobile: 0, other: 0 };   // what Home shows: everyday money of accounts not hidden from Home
   db.accounts.forEach(a => {
     const v = bal[a.id];
     g.total += v;
-    if (a.type === 'cash' || a.type === 'other') g.cash += v;
-    else if (a.type === 'bank') g.bank += v;
-    else if (a.type === 'savings') g.savings += v;
-    else if (MOBILE_TYPES.includes(a.type)) g.mobile += v;
+    const k = a.type === 'cash' ? 'cash' : (a.type === 'bank' || a.type === 'card') ? 'bank' : a.type === 'savings' ? 'savings' : MOBILE_TYPES.includes(a.type) ? 'mobile' : 'other';
+    g[k] += v;
+    if (k !== 'savings' && !a.hideHome) home[k] += v;
   });
   for (const k in g) g[k] = r2(g[k]);
-  // Home shows only everyday money: savings are kept apart, and MFS can be hidden from Settings
-  g.shown = r2(g.total - g.savings - (db.settings.hideMfs ? g.mobile : 0));
+  for (const k in home) home[k] = r2(home[k]);
+  g.home = home;
+  // Home shows only everyday money: savings are kept apart, and any account can be hidden from Home (Accounts > edit)
+  g.shown = r2(home.cash + home.bank + home.mobile + home.other);
   return g;
 }
 

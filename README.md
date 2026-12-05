@@ -40,3 +40,7 @@ Data from the old MoneyFlow (v0.1) is imported automatically on the same site, a
 | `pages.js` | Every screen |
 | `app.js` | Start-up, routing, buttons, backup, PIN lock |
 | `style.css` | Theme (matches ahshohag67.blogspot.com) |
+
+
+## v2.10
+One ledger card per person with a small Dilam/Nilam sheet; account types (Card, Crypto) and per-account hide on Home; per-place hide balances; currency list; English default with language in Settings; optional time on transactions; suggested categories and emoji picker; budget card on Home; import column fixing; 3-step delete; Reports: week, custom range, comparison.

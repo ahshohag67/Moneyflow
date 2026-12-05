@@ -51,7 +51,7 @@ function txRow(tx) {
 }
 
 function sortedTx(list) {
-  return list.slice().sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
+  return list.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || '') || b.created - a.created);
 }
 
 function periodPills(current, attr) {
@@ -89,6 +89,18 @@ function attentionItems() {
   return items;
 }
 
+/** Small budget summary for Home. Only shown when a budget exists; tap opens the Budget page (also in More). */
+function budgetHomeCard() {
+  const st = budgetStatus();
+  if (!st.overall && !st.items.length) return '';
+  const top = st.items[0];
+  return `<a class="card budget-home" href="#budget">
+    <div class="row-between"><small>${t('budget')} · ${fmtMonth(monthKey(todayIso()))}</small>${st.overall ? `<b class="${st.overall.pct >= 100 ? 'neg' : ''}">${num(st.overall.pct, 0)}%</b>` : ''}</div>
+    ${st.overall ? progress(st.overall.pct) + `<small class="muted">${money(st.spent)} / ${money(st.overall.limit)} · ${st.overall.limit >= st.spent ? t('left') + ' ' + money(st.overall.limit - st.spent) : t('over') + ' ' + money(st.spent - st.overall.limit)}</small>` : ''}
+    ${top && top.cat ? `<small class="muted">${top.cat.icon} ${esc(catName(top.cat))}: ${num(top.pct, 0)}% · ${money(top.spent)} / ${money(top.limit)}</small>` : ''}
+  </a>`;
+}
+
 function renderHome() {
   const g = balanceGroups();
   const range = periodRange(ui.period);
@@ -100,15 +112,15 @@ function renderHome() {
   const recent = sortedTx(db.transactions).slice(0, 6);
   const attn = attentionItems();
   const fc = forecastMonthEnd();
-  const hide = db.settings.hideBalance;
-  const groups = [['cash', g.cash], ['bank', g.bank], ['mobile', g.mobile]].filter(([k, v]) => (v !== 0 || k === 'cash') && !(k === 'mobile' && db.settings.hideMfs));
+  const hide = placeHidden('home');
+  const groups = [['cash', g.home.cash], ['bank', g.home.bank], ['mobile', g.home.mobile], ['grp_other', g.home.other]].filter(([k, v]) => v !== 0 || k === 'cash');
 
   return `
   <div class="page-head home-head"><h1>${hello}</h1><span class="eyebrow">${dayName(new Date().getDay())}, ${num(new Date().getDate(), 0)} ${monthName(new Date().getMonth())}</span></div>
 
   <section class="card balance-card">
-    <div class="card-label">${t('total_balance')}<button class="icon-btn tiny" id="toggleHide" aria-label="${t('hide_balance')}">${hide ? ICON.eyeOff : ICON.eye}</button></div>
-    <div class="big-num" ${db.settings.hideBalance ? '' : `data-count="${esc(g.shown)}"`}>${money(g.shown, { hide: true })}</div>
+    <div class="card-label">${t('total_balance')}<button class="eye-pill" id="toggleHide" aria-label="${t('hide_balance')}">${hide ? ICON.eyeOff : ICON.eye}<span>${hide ? t('show_short') : t('hide_short')}</span></button></div>
+    <div class="big-num" ${hide ? '' : `data-count="${esc(g.shown)}"`}>${money(g.shown, { hide: true })}</div>
     <div class="mini-grid">${groups.map(([k, v]) => `<div><small>${t(k)}</small><b>${money(v, { hide: true })}</b></div>`).join('')}</div>
   </section>
 
@@ -118,10 +130,12 @@ function renderHome() {
     <div class="card stat income"><span class="stat-icon">${ICON.arrowDown}</span><small>${t('income')}</small><b>${money(tot.income)}</b></div>
     <div class="card stat expense"><span class="stat-icon">${ICON.arrowUp}</span><small>${t('expense')}</small><b>${money(tot.expense)}</b></div>
   </section>
-  <div class="net-line"><span>${t('net')} <b class="${tot.net < 0 ? 'neg' : 'pos'}">${money(tot.net, { sign: true })}</b></span>${tot.rate !== null ? `<span>${t('savings_rate')} <b>${num(tot.rate, 0)}%</b></span>` : ''}</div>
-  ${fc && fc.left > 0 ? `<section class="card forecast"><span class="bubble">${ICON.leaf}</span><span class="row-main"><small>${t('forecast')}</small><b class="${fc.balance < 0 ? 'neg' : ''}">${money(fc.balance, { hide: true })}</b><small>${t('forecast_sub', { s: money(fc.spend), d: num(fc.left, 0) })}</small></span></section>` : ''}
+  <div class="net-line"><span>${t('net')} <b class="${tot.net < 0 ? 'neg' : 'pos'}">${money(tot.net, { sign: true })}</b></span>${tot.rate !== null ? `<span>${t('savings_rate')} <b>${num(tot.rate, 0)}%</b></span>` : ''}<button class="link" data-action="explain" aria-label="${t('explain_title')}">ⓘ</button></div>
+  ${fc && fc.left > 0 && fc.enough ? `<section class="card forecast"><span class="bubble">${ICON.leaf}</span><span class="row-main"><small>${t('forecast')}</small><b class="${fc.balance < 0 ? 'neg' : ''}">${money(fc.balance, { hide: true })}</b><small>${t('forecast_sub', { s: money(fc.spend), d: num(fc.left, 0) })}</small></span></section>` : ''}
 
   ${attn.length ? `<section class="block"><div class="block-head"><h2>${t('needs_attention')}</h2></div><div class="card list">${attn.join('')}</div></section>` : ''}
+
+  ${budgetHomeCard()}
 
   <section class="block">
     <a class="card ledger-strip" href="#ledger">
@@ -239,41 +253,16 @@ function renderLedger() {
   </div>
   <div class="action-row"><button class="btn tiny ghost" data-action="person">${t('add_person')}</button></div>
   ${people.length ? `<div class="card list">${people.map(({ p, s }) => `
-    <a class="row" href="#person/${esc(p.id)}">
+    <button class="row" data-person="${esc(p.id)}">
       <span class="avatar">${esc(p.name.slice(0, 1).toUpperCase())}</span>
       <span class="row-main"><b>${p.priority === 'high' ? '⭐ ' : ''}${esc(p.name)}</b><small>${s.net === 0 ? t('settled') : (s.net > 0 ? t('they_owe') : t('i_owe'))}${s.due ? ' · ' + t('due_on') + ' ' + fmtDate(s.due) : ''}</small></span>
       <span class="row-end"><b class="amt ${s.net > 0 ? 'pos' : s.net < 0 ? 'neg' : 'neutral'}">${money(Math.abs(s.net))}</b>${statusBadge(s.status)}</span>
-    </a>`).join('')}</div>` : emptyState(t('nothing_yet'), t('ledger_rule'))}
+    </button>`).join('')}</div>` : emptyState(t('nothing_yet'), t('ledger_rule'))}
   <p class="hint center">${t('ledger_rule')}</p>`;
 }
 
-function renderPerson(id) {
-  const p = getPerson(id);
-  if (!p) return renderLedger();
-  const s = personSummary(id);
-  let running = 0;
-  const rows = s.entries.map(e => {
-    const sign = (e.type === 'gave' || e.type === 'paid_back') ? 1 : -1;
-    running += sign * e.amount;
-    return { e, running };
-  }).reverse();
-  return `
-  ${pageHead(p.name, '', 'ledger', `<button class="link" data-action="edit-person">${t('edit')}</button>`)}
-  <section class="card person-card">
-    <small>${s.net === 0 ? t('settled') : s.net > 0 ? t('they_owe') : t('i_owe')}</small>
-    <div class="big-num ${s.net > 0 ? 'pos' : s.net < 0 ? 'neg' : ''}">${money(Math.abs(s.net))}</div>
-    <div class="person-meta">${statusBadge(s.status)}${s.due ? `<span>${t('due_on')} ${fmtDate(s.due, true)}</span>` : ''}${p.phone ? `<a href="tel:${esc(p.phone)}" class="link">${ICON.phone}${esc(p.phone)}</a>` : ''}</div>
-    ${p.note ? `<p class="hint">${esc(p.note)}</p>` : ''}
-  </section>
-  <div class="quad">${['gave', 'took', 'got_back', 'paid_back'].map(k => `<button class="btn ghost" data-debt-type="${esc(k)}">${t(k)}</button>`).join('')}</div>
-  <div class="block-head"><h2>${t('entries')}</h2></div>
-  ${rows.length ? `<div class="card list">${rows.map(({ e, running }) => `
-    <button class="row" data-debt="${esc(e.id)}">
-      <span class="bubble">${e.type === 'gave' ? '↗' : e.type === 'took' ? '↙' : '↩'}</span>
-      <span class="row-main"><b>${t(e.type)}</b><small>${fmtDate(e.date, true)}${e.accountId ? ' · ' + esc(getAccount(e.accountId)?.name || '') : ''}${e.note ? ' · ' + esc(e.note) : ''}</small></span>
-      <span class="row-end"><b class="amt ${['gave', 'paid_back'].includes(e.type) ? 'expense' : 'income'}">${money(e.amount)}</b><small>= ${money(running, { sign: true })}</small></span>
-    </button>`).join('')}</div>` : emptyState(t('nothing_yet'))}`;
-}
+/** Old #person/<id> links: show the ledger; the small person sheet is opened by render(). */
+function renderPerson() { return renderLedger(); }
 
 /* ---------- more ---------- */
 
@@ -304,7 +293,7 @@ function renderAccounts() {
   const archived = db.accounts.filter(a => a.archived);
   const row = a => `<a class="row" href="#account/${esc(a.id)}">
       <span class="bubble" style="background:${a.color}22;color:${a.color}">${ACCOUNT_ICONS[a.type]}</span>
-      <span class="row-main"><b>${esc(a.name)}</b><small>${t('t_' + a.type)}</small></span>
+      <span class="row-main"><b>${esc(a.name)}</b><small>${t('t_' + a.type)}${a.hideHome ? ' · ' + t('hidden_home') : ''}</small></span>
       <span class="row-end"><b class="amt ${bal[a.id] < 0 ? 'neg' : ''}">${money(bal[a.id], { hide: true })}</b></span></a>`;
   return `
   ${pageHead(t('accounts'), '', 'more', `<button class="link" data-action="add-account">＋ ${t('add')}</button>`)}
@@ -472,29 +461,53 @@ function renderReports() {
   const mode = ui.reportMode;
   const ref = ui.reportRef || todayIso();
   const d = parseIso(ref);
-  const range = mode === 'year' ? periodRange('year', ref) : periodRange('month', ref);
+  let range, label, prevRef = '', nextRef = '', prevRange;
+  if (mode === 'custom') {
+    const f = ui.reportFrom || addDays(todayIso(), -29), to = ui.reportTo || todayIso();
+    range = f <= to ? [f, to] : [to, f];
+    label = fmtDate(range[0], true) + ' – ' + fmtDate(range[1], true);
+    const n = Math.round((parseIso(range[1]) - parseIso(range[0])) / 864e5) + 1;
+    prevRange = [addDays(range[0], -n), addDays(range[0], -1)];                 // the same number of days just before
+  } else if (mode === 'week') {
+    range = periodRange('week', ref);
+    label = fmtDate(range[0]) + ' – ' + fmtDate(range[1]);
+    prevRef = addDays(range[0], -1); nextRef = addDays(range[1], 1); prevRange = periodRange('week', prevRef);
+  } else if (mode === 'year') {
+    range = periodRange('year', ref);
+    label = new Intl.NumberFormat(numLocale(), { useGrouping: false }).format(d.getFullYear());
+    prevRef = (d.getFullYear() - 1) + '-06-15'; nextRef = (d.getFullYear() + 1) + '-06-15'; prevRange = periodRange('year', prevRef);
+  } else {
+    range = periodRange('month', ref);
+    label = fmtMonth(monthKey(ref));
+    prevRef = addDays(range[0], -1); nextRef = addDays(range[1], 1); prevRange = periodRange('month', prevRef);
+  }
   const tot = totals(range);
   const cats = spendingByCategory(range);
   const exp = expenseLines(range);
-  const label = mode === 'year' ? new Intl.NumberFormat(numLocale(), { useGrouping: false }).format(d.getFullYear()) : fmtMonth(monthKey(ref));
+  const prevTot = totals(prevRange);
+  const spanDays = Math.round((parseIso(range[1]) - parseIso(range[0])) / 864e5) + 1;
 
-  // previous period
-  const prevRef = mode === 'year' ? (d.getFullYear() - 1) + '-06-15' : addDays(range[0], -1);
-  const nextRef = mode === 'year' ? (d.getFullYear() + 1) + '-06-15' : addDays(range[1], 1);
-  const prevTot = totals(mode === 'year' ? periodRange('year', prevRef) : periodRange('month', prevRef));
-
-  // trend: last 6 months, or 12 months of the year
+  // trend: 7 days (week), each day (custom, up to 31 days), 12 months (year), or the last 6 months
   const rows = [];
   if (mode === 'year') {
     for (let i = 0; i < 12; i++) { const k = d.getFullYear() + '-' + pad(i + 1); const tt = totals([k + '-01', k + '-31']); rows.push({ label: monthName(i), a: tt.income, b: tt.expense }); }
-  } else {
+  } else if (mode === 'week' || (mode === 'custom' && spanDays <= 31)) {
+    for (let i = 0; i < spanDays; i++) { const day = addDays(range[0], i); const tt = totals([day, day]); rows.push({ label: spanDays <= 7 ? dayName(parseIso(day).getDay()) : String(parseIso(day).getDate()), a: tt.income, b: tt.expense }); }
+  } else if (mode === 'month') {
     for (let i = 5; i >= 0; i--) { const dd = new Date(d.getFullYear(), d.getMonth() - i, 1); const k = monthKey(isoDate(dd)); const tt = totals([k + '-01', k + '-31']); rows.push({ label: monthName(dd.getMonth()), a: tt.income, b: tt.expense }); }
   }
+
+  // this period vs the one before, category by category (top 6)
+  const prevCats = {}; spendingByCategory(prevRange).forEach(r => { prevCats[r.id] = r.amount; });
+  const nowCats = {}; cats.forEach(r => { nowCats[r.id] = r.amount; });
+  const compare = [...new Set([...Object.keys(nowCats), ...Object.keys(prevCats)])]
+    .map(id => ({ id, cat: getCategory(id), now: nowCats[id] || 0, was: prevCats[id] || 0 }))
+    .filter(x => x.cat).sort((a, b) => Math.max(b.now, b.was) - Math.max(a.now, a.was)).slice(0, 6);
 
   // stats
   const today = todayIso();
   const isCurrent = inRange(today, range);
-  const daysElapsed = isCurrent ? Math.round((parseIso(today) - parseIso(range[0])) / 864e5) + 1 : Math.round((parseIso(range[1]) - parseIso(range[0])) / 864e5) + 1;
+  const daysElapsed = isCurrent ? Math.round((parseIso(today) - parseIso(range[0])) / 864e5) + 1 : spanDays;
   const avgDaily = tot.expense / Math.max(daysElapsed, 1);
   const biggest = exp.slice().sort((a, b) => b.amount - a.amount)[0];
   const count = db.transactions.filter(x => inRange(x.date, range)).length;
@@ -515,23 +528,28 @@ function renderReports() {
   const bal = balancesByAccount();
   return `
   ${pageHead(t('reports'), '', 'more')}
-  <div class="seg small" id="repMode">${['month', 'year'].map(k => `<button data-rmode="${esc(k)}" class="${mode === k ? 'on' : ''}">${t('period_' + k)}</button>`).join('')}</div>
-  <div class="month-nav"><button class="icon-btn" data-rref="${esc(prevRef)}">${ICON.back}</button><b>${label}</b><button class="icon-btn" data-rref="${esc(nextRef)}">${ICON.chevron}</button></div>
+  <div class="seg small" id="repMode">${['week', 'month', 'year', 'custom'].map(k => `<button data-rmode="${esc(k)}" class="${mode === k ? 'on' : ''}">${t('period_' + k)}</button>`).join('')}</div>
+  ${mode === 'custom'
+    ? `<div class="field-row rep-range"><div class="field"><label>${t('date_from')}</label><input type="date" id="repFrom" value="${esc(range[0])}"></div><div class="field"><label>${t('date_to')}</label><input type="date" id="repTo" value="${esc(range[1])}"></div></div>`
+    : `<div class="month-nav"><button class="icon-btn" data-rref="${esc(prevRef)}">${ICON.back}</button><b>${label}</b><button class="icon-btn" data-rref="${esc(nextRef)}">${ICON.chevron}</button></div>`}
   <section class="duo">
     <div class="card stat income"><small>${t('income')}</small><b>${money(tot.income)}</b></div>
     <div class="card stat expense"><small>${t('expense')}</small><b>${money(tot.expense)}</b></div>
   </section>
-  <div class="net-line"><span>${t('net')} <b class="${tot.net < 0 ? 'neg' : 'pos'}">${money(tot.net, { sign: true })}</b></span>${tot.rate !== null ? `<span>${t('savings_rate')} <b>${num(tot.rate, 0)}%</b></span>` : ''}</div>
+  <div class="net-line"><span>${t('net')} <b class="${tot.net < 0 ? 'neg' : 'pos'}">${money(tot.net, { sign: true })}</b></span>${tot.rate !== null ? `<span>${t('savings_rate')} <b>${num(tot.rate, 0)}%</b></span>` : ''}<button class="link" data-action="explain" aria-label="${t('explain_title')}">ⓘ</button></div>
 
   ${insights.length ? `<section class="block"><div class="block-head"><h2>${t('insights')}</h2></div><div class="card insights">${insights.map(i => `<p>${ICON.leaf}<span>${esc(i)}</span></p>`).join('')}</div></section>` : ''}
 
-  <section class="block"><div class="block-head"><h2>${t('trend')}</h2><span class="legend-inline"><i class="inc"></i>${t('income')} <i class="exp"></i>${t('expense')}</span></div>
-    <div class="card">${barChart(rows)}</div></section>
+  ${rows.length ? `<section class="block"><div class="block-head"><h2>${t('trend')}</h2><span class="legend-inline"><i class="inc"></i>${t('income')} <i class="exp"></i>${t('expense')}</span></div>
+    <div class="card">${barChart(rows)}</div></section>` : ''}
 
   <section class="block"><div class="block-head"><h2>${t('by_category')}</h2></div>
     ${cats.length ? `<div class="card donut-card">${donut(cats.slice(0, 8).map(c => ({ value: c.amount, color: c.cat?.color || '#888' })), shortMoney(tot.expense), t('expense'))}</div>
     <div class="card list">${cats.map(c => `<button class="row" data-cat-filter="${esc(c.id)}"><span class="bubble">${c.cat?.icon || ''}</span><span class="row-main"><b>${esc(catName(c.cat))}</b>${progress(Math.round(c.amount / tot.expense * 100), c.cat?.color)}</span><span class="row-end"><b class="amt">${money(c.amount)}</b><small>${num(Math.round(c.amount / tot.expense * 100), 0)}%</small></span></button>`).join('')}</div>` : emptyState(t('nothing_yet'))}
   </section>
+
+  ${compare.length ? `<section class="block"><div class="block-head"><h2>${t('cmp_title')}</h2><small class="muted">${t('cmp_sub')}</small></div>
+    <div class="card list">${compare.map(x => { const ch = x.was > 0 ? Math.round((x.now - x.was) / x.was * 100) : null; return `<div class="row"><span class="bubble">${x.cat.icon}</span><span class="row-main"><b>${esc(catName(x.cat))}</b><small>${t('cmp_was')} ${money(x.was)}</small></span><span class="row-end"><b class="amt">${money(x.now)}</b><small class="${ch === null ? '' : ch > 0 ? 'neg' : 'pos'}">${ch === null ? t('cmp_new') : (ch > 0 ? '+' : '') + num(ch, 0) + '%'}</small></span></div>`; }).join('')}</div></section>` : ''}
 
   <section class="block"><div class="stat-grid">
     <div class="card"><small>${t('avg_daily')}</small><b>${money(Math.round(avgDaily))}</b></div>
@@ -548,11 +566,19 @@ function renderReports() {
 
 /* ---------- categories ---------- */
 
+function suggestedCats(kind) {
+  const have = new Set(); db.categories.forEach(c => { have.add(nameKey(c.name)); have.add(nameKey(c.nameBn)); });
+  const left = (kind === 'expense' ? SUGGESTED_EXPENSE : SUGGESTED_INCOME).map((x, i) => [x, i]).filter(([x]) => !have.has(nameKey(x[1])) && !have.has(nameKey(x[2])));
+  if (!left.length) return '';
+  return `<div class="suggest-row"><small class="muted">${t('suggested')}</small><div class="chips wrap">${left.map(([x, i]) => `<button class="chip" data-cat-suggest="${kind}:${i}">${x[3]} ${esc(LANG === 'bn' ? x[2] : x[1])}</button>`).join('')}</div></div>`;
+}
+
 function renderCategories() {
   const section = kind => {
     const list = db.categories.filter(c => c.kind === kind).sort((a, b) => a.archived - b.archived);
     return `<div class="block-head"><h2>${t(kind === 'expense' ? 'expense_cats' : 'income_cats')}</h2><button class="link" data-cat-add="${esc(kind)}">＋ ${t('add')}</button></div>
-      <div class="card cat-grid">${list.map(c => `<button class="cat-item ${c.archived ? 'dim' : ''}" data-cat-edit="${esc(c.id)}"><span class="bubble" style="background:${c.color}26">${c.icon}</span><span>${esc(catName(c))}</span></button>`).join('')}</div>`;
+      <div class="card cat-grid">${list.map(c => `<button class="cat-item ${c.archived ? 'dim' : ''}" data-cat-edit="${esc(c.id)}"><span class="bubble" style="background:${c.color}26">${c.icon}</span><span>${esc(catName(c))}</span></button>`).join('')}</div>
+      ${suggestedCats(kind)}`;
   };
   return `${pageHead(t('categories'), '', 'more')}${section('expense')}${section('income')}`;
 }
@@ -570,9 +596,8 @@ function renderSettings() {
     <div class="set-row"><span>${t('motion')}</span>${seg('motion', [['on', t('on')], ['off', t('off')]])}</div>
     <div class="set-row"><span>৳ ${t('digits')}</span>${seg('digits', [['latin', t('digits_latin')], ['bn', t('digits_bn')]])}</div>
     <div class="set-row"><span>${ICON.cal}${t('week_start')}</span>${seg('weekStart', [[6, t('sat')], [0, t('sun')], [1, t('mon')]])}</div>
-    <div class="set-row"><span>${t('currency')}</span><input id="currency" value="${esc(s.currency)}" maxlength="4" class="short-input"></div>
-    <label class="set-row switch-row"><span>${ICON.eyeOff}${t('hide_balance')}</span><input type="checkbox" id="hideBal" ${s.hideBalance ? 'checked' : ''}><i></i></label>
-    <label class="set-row switch-row"><span>${ICON.eyeOff}${t('hide_mfs')}</span><input type="checkbox" id="hideMfs" ${s.hideMfs ? 'checked' : ''}><i></i></label>
+    <div class="set-row"><span>${t('currency')}</span><span class="cur-pick"><select id="currencySel" aria-label="${t('currency')}">${CURRENCIES.map(c => `<option value="${esc(c)}" ${s.currency === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="__custom" ${CURRENCIES.includes(s.currency) ? '' : 'selected'}>${t('cur_custom')}</option></select><input id="currency" value="${esc(s.currency)}" maxlength="4" class="short-input" ${CURRENCIES.includes(s.currency) ? 'hidden' : ''} aria-label="${t('cur_custom')}"></span></div>
+    <div class="set-row col"><span>${ICON.eyeOff}${t('hide_balance')}</span><div class="plain-list">${HIDE_PLACES.map(k => `<label class="set-row switch-row"><span>${t('hide_' + k)}</span><input type="checkbox" data-hide-place="${k}" ${s.hide[k] ? 'checked' : ''}><i></i></label>`).join('')}<small class="muted">${t('hide_acc_note')}</small></div></div>
     <div class="set-row"><span>${ICON.lock}${t('app_lock')}</span><button class="btn tiny ghost" id="pinBtn">${s.pin ? t('remove_pin') : t('set_pin')}</button></div>
   </div>
   <div class="block-head"><h2>${t('data')}</h2><small class="muted">${t('last_backup')}: ${s.lastBackup ? fmtDate(isoDate(new Date(s.lastBackup)), true) : t('never')}</small></div>

@@ -50,6 +50,8 @@ function removeWithUndo(listName, item, extra) {
 
 /* ---------- transaction ---------- */
 
+const nowHm = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+
 function openTxForm(existing, preset) {
   if (!activeAccounts().length) { toast(t('need_account')); openAccountForm(); return; }
   const tx = existing || Object.assign({ type: 'expense', date: todayIso() }, preset || {});
@@ -69,6 +71,7 @@ function openTxForm(existing, preset) {
       <div id="txParts"></div>
       <div class="field-row">
         <div class="field"><label>${t('date')}</label><input type="date" name="date" value="${esc(tx.date || todayIso())}" required></div>
+        <div class="field"><label>${t('time')} <em>(${t('optional')})</em></label><input type="time" name="time" value="${esc(isEdit ? (tx.time || '') : (tx.time || nowHm()))}"></div>
       </div>
       <div class="field"><label>${t('note')}</label><textarea name="note" rows="2" placeholder="${t('note_ph')}">${esc(tx.note || '')}</textarea></div>
       <div class="form-actions">
@@ -89,8 +92,7 @@ function openTxForm(existing, preset) {
       const to = tx.toAccountId || (accs.find(a => a.id !== from) || accs[0]).id;
       html = `<div class="field"><label>${t('from')}</label>${chips('accountId', accountChipItems(accList(tx.accountId)), from)}</div>
         <div class="field"><label>${t('to')}</label>${chips('toAccountId', accountChipItems(accList(tx.toAccountId)), to)}</div>
-        <div class="field"><label>${t('fee')}</label><input name="fee" inputmode="decimal" placeholder="0" value="${esc(tx.fee || '')}"><small>${t('fee_hint')}</small></div>
-        <p class="hint">${t('transfer_note')}</p>`;
+        <div class="fee-card"><label for="txFee">${t('fee')}</label><input id="txFee" name="fee" inputmode="decimal" placeholder="0" value="${esc(tx.fee || '')}"><small>${t('fee_hint')}</small></div>`;
     } else {
       const cats = categoryChipItems(type);
       const cat = (tx.type === type && tx.categoryId) || (cats[0] && cats[0].value);
@@ -125,7 +127,26 @@ function openTxForm(existing, preset) {
   }
   form.addEventListener('input', e => { if (e.target.name === 'title') applySuggestion(); });
   form.addEventListener('change', e => { if (e.isTrusted && e.target.name === 'categoryId') { userPicked = true; $('#suggestNote', form).hidden = true; } });
-  drawParts();
+  /* Transfer: the same account can never be both "from" and "to". Pick one that the other side already has
+   * and the other side moves to a different account by itself (the one you just left). */
+  let lastFrom = '', lastTo = '';
+  function syncTransfer(changed) {
+    if (type !== 'transfer') return;
+    const radios = n => $$(`input[name="${n}"]`, form), val = n => { const r = $(`input[name="${n}"]:checked`, form); return r ? r.value : ''; };
+    let from = val('accountId'), to = val('toAccountId');
+    if (from && from === to) {
+      const fix = changed === 'toAccountId' ? 'accountId' : 'toAccountId';
+      const prev = fix === 'accountId' ? lastFrom : lastTo;
+      const pick = radios(fix).find(r => r.value === prev && r.value !== (fix === 'accountId' ? to : from)) || radios(fix).find(r => r.value !== (fix === 'accountId' ? to : from));
+      if (pick) pick.checked = true;
+      from = val('accountId'); to = val('toAccountId');
+    }
+    lastFrom = from; lastTo = to;
+    radios('toAccountId').forEach(r => r.closest('.chip-opt').classList.toggle('same', r.value === from));   // greyed: this is the "from" account
+    radios('accountId').forEach(r => r.closest('.chip-opt').classList.toggle('same', r.value === to));
+  }
+  form.addEventListener('change', e => { if (e.target.name === 'accountId' || e.target.name === 'toAccountId') syncTransfer(e.target.name); });
+  drawParts(); syncTransfer();
 
   $('#txType', form).addEventListener('click', e => {
     const b = e.target.closest('button[data-type]');
@@ -135,7 +156,7 @@ function openTxForm(existing, preset) {
     tx.accountId = fd.get('accountId') || tx.accountId;
     type = b.dataset.type;
     $$('#txType button', form).forEach(x => x.classList.toggle('on', x === b));
-    drawParts();
+    drawParts(); syncTransfer();
   });
 
   function collect() {
@@ -160,6 +181,8 @@ function openTxForm(existing, preset) {
     } else {
       out.categoryId = fd.get('categoryId');
     }
+    const tm = String(fd.get('time') || '');
+    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(tm)) out.time = tm;
     if (tx.recurringId) out.recurringId = tx.recurringId;
     return out;
   }
@@ -211,6 +234,7 @@ function openAccountForm(existing) {
       <div class="field"><label>${t('opening_balance')}</label><input name="opening" inputmode="decimal" value="${esc(a.opening || '')}" placeholder="0"></div>
       <div class="field"><label>${t('color')}</label><div class="swatches">${COLORS.map(c => `<label><input type="radio" name="color" value="${esc(c)}" ${c === a.color ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
       <div class="field"><label>${t('note')} <em>(${t('optional')})</em></label><input name="note" value="${esc(a.note || '')}" maxlength="120"></div>
+      <label class="set-row switch-row"><span>${t('hide_on_home')}</span><input type="checkbox" name="hideHome" ${a.hideHome ? 'checked' : ''}><i></i></label>
       <div class="form-actions">
         ${isEdit ? `<button type="button" class="btn ghost danger" id="accDel">${ICON.trash}${t('delete')}</button><button type="button" class="btn ghost" id="accArch">${a.archived ? t('unarchive') : t('archive')}</button>` : ''}
         <button class="btn primary" type="submit">${t('save')}</button>
@@ -222,7 +246,7 @@ function openAccountForm(existing) {
     const fd = new FormData(form);
     const opening = fd.get('opening') ? parseAmount(fd.get('opening')) : 0;
     if (isNaN(opening)) { toast(t('invalid_amount')); return; }
-    const data = { id: a.id || uid(), name: fd.get('name').trim(), type: fd.get('type'), opening, color: fd.get('color') || COLORS[0], note: fd.get('note').trim(), archived: !!a.archived, created: a.created || Date.now() };
+    const data = { id: a.id || uid(), name: fd.get('name').trim(), type: fd.get('type'), opening, color: fd.get('color') || COLORS[0], note: fd.get('note').trim(), hideHome: fd.get('hideHome') === 'on', archived: !!a.archived, created: a.created || Date.now() };
     if (isEdit) Object.assign(existing, data); else db.accounts.push(data);
     closeSheet();
     afterChange(t('saved'));
@@ -295,6 +319,63 @@ function openPersonForm(existing) {
   };
 }
 
+/** One small sheet per person: total, two buttons (I gave / I took), amount, account, date, short history.
+ *  The app itself decides if it is a new loan or a repayment, so partial amounts in any order just work. */
+function openPersonSheet(pid) {
+  const p = getPerson(pid);
+  if (!p) return;
+  const s = personSummary(pid);
+  const accItems = [{ value: '', label: t('no_account') }].concat(accountChipItems(activeAccounts()));
+  const defaultAccount = activeAccounts()[0] ? activeAccounts()[0].id : '';
+  const hist = s.entries.slice().reverse().slice(0, 6);
+  const body = openSheet(p.name, `
+    <form class="form" id="personSheet" autocomplete="off">
+      <div class="person-total">
+        <small>${s.net === 0 ? t('settled') : s.net > 0 ? t('they_owe') : t('i_owe')}</small>
+        <div class="big-num ${s.net > 0 ? 'pos' : s.net < 0 ? 'neg' : ''}">${money(Math.abs(s.net))}</div>
+        ${s.due ? `<small>${t('due_on')} ${fmtDate(s.due, true)}</small>` : ''}
+        ${p.phone ? `<a href="tel:${esc(p.phone)}" class="link">${ICON.phone}${esc(p.phone)}</a>` : ''}
+      </div>
+      <label class="amount-field"><span>${esc(db.settings.currency)}</span><input name="amount" inputmode="decimal" placeholder="0" autofocus aria-label="${t('amount')}"></label>
+      <div class="two-btn">
+        <button class="btn primary" type="submit" value="gave">${t('gave')}</button>
+        <button class="btn primary" type="submit" value="took">${t('took')}</button>
+      </div>
+      <div class="field"><label>${t('account_optional')}</label>${chips('accountId', accItems, defaultAccount)}</div>
+      <div class="field"><label>${t('date')}</label><input type="date" name="date" value="${todayIso()}"></div>
+      <details class="more-opts"><summary>${t('due_new_only')}</summary>
+        <div class="field"><label>${t('due_date')}</label><input type="date" name="due"></div>
+        <div class="field"><label>${t('remind_me')}</label><select name="remind">${[['', t('remind_default')], ['0', t('remind_same_day')], ['1', t('remind_1')], ['3', t('remind_3')], ['7', t('remind_7')]].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+      </details>
+      <div class="field"><label>${t('note')} <em>(${t('optional')})</em></label><input name="note" maxlength="120"></div>
+      ${hist.length ? `<div class="block-head"><h2>${t('entries')}</h2></div><div class="card list mini-hist">${hist.map(e => `
+        <button type="button" class="row" data-debt="${esc(e.id)}">
+          <span class="row-main"><b>${(e.type === 'gave' || e.type === 'paid_back') ? t('gave') : t('took')}</b><small>${fmtDate(e.date, true)}${e.note ? ' · ' + esc(e.note) : ''}</small></span>
+          <span class="row-end"><b class="amt ${['gave', 'paid_back'].includes(e.type) ? 'expense' : 'income'}">${money(e.amount)}</b></span>
+        </button>`).join('')}</div>` : ''}
+      <div class="form-actions"><button type="button" class="btn ghost" id="pEdit">${t('edit')} · ${esc(p.name)}</button></div>
+    </form>`);
+  const form = $('#personSheet', body);
+  $('#pEdit', form).onclick = () => { closeSheet(); setTimeout(() => openPersonForm(getPerson(pid)), 0); };
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const dir = (e.submitter && e.submitter.value) || 'gave';
+    const fd = new FormData(form);
+    const amount = parseAmount(fd.get('amount'));
+    if (!(amount > 0)) { toast(t('invalid_amount')); return; }
+    const type = resolveDebtType(pid, dir);
+    if (type === 'got_back' || type === 'paid_back') {
+      const out = personOutstanding(pid);
+      const limit = type === 'got_back' ? out.receivable : out.payable;
+      if (amount > limit + 0.004 && !confirm(t('debt_over_confirm', { x: money(r2(amount - limit)), l: money(limit) }))) return;
+    }
+    const loan = type === 'gave' || type === 'took';
+    db.debts.push({ id: uid(), personId: pid, type, amount, date: fd.get('date') || todayIso(), due: loan ? (fd.get('due') || '') : '', remind: loan ? (fd.get('remind') || '') : '', accountId: fd.get('accountId') || null, note: String(fd.get('note') || '').trim(), created: Date.now() });
+    closeSheet();
+    afterChange(t('saved'));
+  });
+}
+
 function openDebtForm(existing, personId, forcedType) {
   const d = existing || {};
   let pid = d.personId || personId || '';
@@ -341,8 +422,9 @@ function openDebtForm(existing, personId, forcedType) {
     const fd = new FormData(form);
     const amount = parseAmount(fd.get('amount'));
     if (!(amount > 0)) { toast(t('invalid_amount')); return; }
-    const t2 = fd.get('type');
-    let who = pid ? getPerson(pid) : db.people.find(x => x.name.toLowerCase() === String(fd.get('person') || '').trim().toLowerCase());
+    let t2 = fd.get('type');
+    let who = pid ? getPerson(pid) : db.people.find(x => nameKey(x.name) === nameKey(fd.get('person')));
+    if (lockType && who) t2 = resolveDebtType(who.id, forcedType);   // known person: the app decides loan vs repayment
     // Paying back more than is owed flips the balance to the other side: ask first.
     if (t2 === 'got_back' || t2 === 'paid_back') {
       const out = who ? personOutstanding(who.id, existing && existing.id) : { receivable: 0, payable: 0 };
@@ -350,7 +432,7 @@ function openDebtForm(existing, personId, forcedType) {
       if (amount > limit + 0.004 && !confirm(t('debt_over_confirm', { x: money(r2(amount - limit)), l: money(limit) }))) return;
     }
     if (!pid) {
-      const name = fd.get('person').trim();
+      const name = String(fd.get('person')).trim().replace(/\s+/g, ' ');
       let p = who;
       if (!p) { p = { id: uid(), name, phone: String(fd.get('phone') || '').trim(), note: '', priority: 'normal', created: Date.now() }; db.people.push(p); }
       pid = p.id;
@@ -486,7 +568,7 @@ function openRecurringForm(existing) {
 
 /* ---------- categories ---------- */
 
-const EMOJIS = ['🍛', '☕', '🍔', '🛒', '🚌', '🚕', '⛽', '🏠', '💡', '📶', '📱', '💊', '🩺', '📚', '✏️', '🎓', '🛍️', '👕', '💄', '🧴', '🎬', '🎮', '🎵', '⚽', '✈️', '🕌', '🌙', '🎁', '👨‍👩‍👧', '🐾', '🔧', '🧾', '💼', '💻', '🏪', '🧑‍🏫', '🎒', '💰', '📈', '✨', '📦', '❤️'];
+const EMOJIS = ['🍛', '☕', '🍔', '🍕', '🍜', '🍎', '🥛', '🍰', '🛒', '🚌', '🚕', '🚗', '🏍️', '🚲', '⛽', '🚆', '✈️', '🏠', '🛋️', '🪑', '💡', '🔥', '🚰', '🌐', '📶', '📱', '💻', '🔌', '🖥️', '💊', '🩺', '🦷', '🏋️', '🧘', '📚', '📖', '✏️', '🎓', '🎒', '🛍️', '👕', '👟', '👜', '💄', '🧴', '💈', '🎬', '🎮', '🎵', '🎧', '⚽', '🏏', '🎨', '📷', '🌙', '🕌', '🤲', '🎁', '🎉', '🧧', '👨\u200d👩\u200d👧', '👶', '🐾', '🌱', '🔧', '🧾', '🛡️', '🏦', '💳', '💼', '🏪', '🧑\u200d🏫', '💰', '💵', '🪙', '📈', '📊', '✨', '📦', '❤️', '🤝', '💸', '🔁', '🧳', '🏖️', '⛪', '🛠️', '🧹', '🚿', '🪴', '💾', '📝'];
 
 function openCategoryForm(existing, kind) {
   const c = existing || { kind: kind || 'expense', icon: '📦', color: COLORS[db.categories.length % COLORS.length] };
@@ -494,7 +576,8 @@ function openCategoryForm(existing, kind) {
     <form class="form" id="catForm" autocomplete="off">
       ${existing ? '' : `<div class="field"><label>${t('type')}</label>${chips('kind', [{ value: 'expense', label: t('expense') }, { value: 'income', label: t('income') }], c.kind)}</div>`}
       <div class="field"><label>${t('category_name')}</label><input name="name" required maxlength="30" value="${esc(existing ? catName(c) : '')}" autofocus></div>
-      <div class="field"><label>${t('icon')}</label><div class="emoji-grid">${EMOJIS.map(e => `<label><input type="radio" name="icon" value="${esc(e)}" ${e === c.icon ? 'checked' : ''}><span>${e}</span></label>`).join('')}</div></div>
+      <div class="field"><label>${t('icon')}</label><div class="emoji-grid">${EMOJIS.map(e => `<label><input type="radio" name="icon" value="${esc(e)}" ${e === c.icon ? 'checked' : ''}><span>${e}</span></label>`).join('')}</div>
+        <input name="iconCustom" maxlength="4" placeholder="${t('own_emoji')}" aria-label="${t('own_emoji')}" class="short-input" style="margin-top:8px"></div>
       <div class="field"><label>${t('color')}</label><div class="swatches">${COLORS.map(col => `<label><input type="radio" name="color" value="${esc(col)}" ${col === c.color ? 'checked' : ''}><span style="background:${col}"></span></label>`).join('')}</div></div>
       <div class="form-actions">
         ${existing ? `<button type="button" class="btn ghost" id="cArch">${c.archived ? t('unarchive') : t('archive')}</button>` : ''}
@@ -509,12 +592,17 @@ function openCategoryForm(existing, kind) {
     if (existing) {
       if (LANG === 'bn') existing.nameBn = name; else existing.name = name;
       if (!existing.builtin) { existing.name = existing.name || name; existing.nameBn = existing.nameBn || name; }
-      existing.icon = fd.get('icon') || existing.icon;
+      existing.icon = safeIcon(String(fd.get('iconCustom') || '').trim() || fd.get('icon'), existing.icon);
       existing.color = fd.get('color') || existing.color;
     } else {
-      db.categories.push({ id: uid(), name, nameBn: name, icon: fd.get('icon') || '📦', color: fd.get('color') || COLORS[0], kind: fd.get('kind') || c.kind, builtin: false, archived: false });
+      db.categories.push({ id: uid(), name, nameBn: name, icon: safeIcon(String(fd.get('iconCustom') || '').trim() || fd.get('icon'), '📦'), color: fd.get('color') || COLORS[0], kind: fd.get('kind') || c.kind, builtin: false, archived: false });
     }
     closeSheet(); afterChange(t('saved'));
   });
   if (existing) $('#cArch', form).onclick = () => { existing.archived = !existing.archived; closeSheet(); afterChange(t('saved')); };
+}
+
+/** Plain explanation of the words on Home and Ledger. */
+function openExplain() {
+  openSheet(t('explain_title'), `<div class="explain">${['net', 'rate', 'recv', 'pay', 'nw'].map(k => `<p><b>${t('ex_' + k + '_t')}</b><br>${t('ex_' + k)}</p>`).join('')}</div>`);
 }

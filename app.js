@@ -44,12 +44,12 @@ function render() {
   const nav = NAV_OF[name] || 'more';
   $$('.bottom-nav a').forEach(a => a.classList.toggle('on', a.dataset.nav === nav));
   renderChrome();
+  if (name === 'person') { history.replaceState(null, '', '#ledger'); lastRouteKey = 'ledger/'; if (getPerson(id)) openPersonSheet(id); }
 }
 
 /** Header + bottom nav text (changes with language). */
 function renderChrome() {
   $('#tagline').textContent = t('tagline');
-  $('#langBtn span').textContent = LANG === 'bn' ? 'বাং' : 'EN';
   $('#themeBtn').innerHTML = THEMES[effectiveTheme()].kind === 'dark' ? ICON.sun : ICON.moon;
   $$('.bottom-nav [data-label]').forEach(el => { el.textContent = t(el.dataset.label); });
   $('#fab').setAttribute('aria-label', t('new_tx'));
@@ -82,6 +82,7 @@ document.addEventListener('click', e => {
     if (tx) tx.type === 'adjust' ? openAdjustDetail(tx) : openTxForm(tx);
     return;
   }
+  if (d.person) { openPersonSheet(d.person); return; }
   if (d.debt) { const de = byId(db.debts, d.debt); if (de) openDebtForm(de); return; }
   if (d.more) { ui.pageLimit[d.more] = (ui.pageLimit[d.more] || PAGE) + PAGE; render(); return; }
   if (d.period) { ui.period = d.period; render(); return; }
@@ -92,8 +93,7 @@ document.addEventListener('click', e => {
   if (d.cmonth) { ui.calMonth = d.cmonth; ui.calDay = null; render(); return; }
   if (d.day) { ui.calDay = d.day; render(); return; }
   if ('limit' in d) { openLimitForm(d.limit || null); return; }
-  if (d.debtType) { openDebtForm(null, id); setTimeout(() => { const r = $(`.sheet input[name="type"][value="${esc(d.debtType)}"]`); if (r) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); } }, 0); return; }
-  if (d.goalAdd) { openGoalMoneyForm(byId(db.goals, d.goalAdd), false); return; }
+    if (d.goalAdd) { openGoalMoneyForm(byId(db.goals, d.goalAdd), false); return; }
   if (d.goalWd) { openGoalMoneyForm(byId(db.goals, d.goalWd), true); return; }
   if (d.goalEdit) { openGoalForm(byId(db.goals, d.goalEdit)); return; }
   if (d.goalEntryDel) {
@@ -106,6 +106,11 @@ document.addEventListener('click', e => {
   if (d.recPause) { const r = byId(db.recurring, d.recPause); r.paused = !r.paused; if (!r.paused && r.end && r.next > r.end) r.end = ''; const n = runAutoRecurring(); afterChange(); if (n) toast(num(n, 0) + ' ' + t('auto_added')); return; }
   if (d.recRecord) { const r = byId(db.recurring, d.recRecord); recordRecurring(r); advanceRecurring(r); afterChange(t('saved')); return; }
   if (d.recSkip) { const r = byId(db.recurring, d.recSkip); advanceRecurring(r); afterChange(); return; }
+  if (d.catSuggest) {
+    const [k, i] = d.catSuggest.split(':'), x = (k === 'income' ? SUGGESTED_INCOME : SUGGESTED_EXPENSE)[Number(i)];
+    if (x) { db.categories.push({ id: uid(), name: x[1], nameBn: x[2], icon: x[3], color: COLORS[db.categories.length % COLORS.length], kind: k === 'income' ? 'income' : 'expense', builtin: false, archived: false }); afterChange(t('saved')); }
+    return;
+  }
   if (d.catAdd) { openCategoryForm(null, d.catAdd); return; }
   if (d.catEdit) { openCategoryForm(byId(db.categories, d.catEdit)); return; }
   if (d.catFilter) { Object.assign(ui.filters, { category: d.catFilter, type: 'all', range: 'all', q: '' }); location.hash = '#tx'; return; }
@@ -114,6 +119,7 @@ document.addEventListener('click', e => {
     case 'debt': openDebtForm(); return;
     case 'debt-gave': openDebtForm(null, null, 'gave'); return;
     case 'debt-took': openDebtForm(null, null, 'took'); return;
+    case 'explain': openExplain(); return;
     case 'person': openPersonForm(); return;
     case 'edit-person': openPersonForm(getPerson(id)); return;
     case 'add-account': openAccountForm(); return;
@@ -132,14 +138,13 @@ document.addEventListener('click', e => {
       else if (name === 'recurring') openRecurringForm();
       else openTxForm(null, name === 'account' && id ? { accountId: id } : (name === 'calendar' && ui.calDay ? { date: ui.calDay } : null));
       return;
-    case 'toggleHide': db.settings.hideBalance = !db.settings.hideBalance; afterChange(); return;
-    case 'langBtn': db.settings.lang = LANG === 'bn' ? 'en' : 'bn'; setLang(db.settings.lang); afterChange(); return;
+    case 'toggleHide': db.settings.hide.home = !db.settings.hide.home; afterChange(); return;
     case 'themeBtn': db.settings.theme = THEME_OPPOSITE[effectiveTheme()]; applyTheme(); afterChange(); return;
     case 'clearFilters': ui.filters = { q: '', type: 'all', account: '', category: '', range: 'all', sort: 'newest' }; render(); return;
     case 'doBackup': case 'saveErrBackup': downloadBackup(); return;
     case 'doCsv': exportCsv(); return;
     case 'doStatement': printStatement(null); return;
-    case 'doReset': if (confirm(t('reset_confirm'))) { const keep = db.settings; db = freshDb(); db.settings = Object.assign(db.settings, { lang: keep.lang, theme: keep.theme }); afterChange(t('deleted')); location.hash = '#home'; } return;
+    case 'doReset': openResetFlow(); return;
     case 'pinBtn': db.settings.pin ? openPinRemove() : openPinSetup(); return;
     case 'installBtn': window.deferredInstall.prompt(); window.deferredInstall = null; return;
   }
@@ -162,9 +167,14 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const map = { fRange: 'range', fAccount: 'account', fCategory: 'category', fSort: 'sort' };
   if (map[e.target.id]) { ui.filters[map[e.target.id]] = e.target.value; render(); return; }
-  if (e.target.id === 'hideMfs') { db.settings.hideMfs = e.target.checked; afterChange(); }
-  if (e.target.id === 'hideBal') { db.settings.hideBalance = e.target.checked; afterChange(); }
+  if (e.target.dataset && e.target.dataset.hidePlace) { db.settings.hide[e.target.dataset.hidePlace] = e.target.checked; afterChange(); }
+  if (e.target.id === 'currencySel') {
+    if (e.target.value === '__custom') { const i = $('#currency'); i.hidden = false; i.focus(); }
+    else { db.settings.currency = e.target.value; afterChange(t('saved')); }
+  }
   if (e.target.id === 'currency') { db.settings.currency = e.target.value.trim() || '৳'; afterChange(t('saved')); }
+  if (e.target.id === 'repFrom') { ui.reportFrom = e.target.value || null; render(); }
+  if (e.target.id === 'repTo') { ui.reportTo = e.target.value || null; render(); }
   if (e.target.id === 'restoreFile' && e.target.files[0]) restoreBackup(e.target.files[0]);
   if (e.target.id === 'importCsv' && e.target.files[0]) { importCsvFile(e.target.files[0]); e.target.value = ''; }
 });
@@ -248,22 +258,30 @@ function exportCsv() {
   downloadFile(`moneyflow-${todayIso()}.csv`, csv, 'text/csv;charset=utf-8');
 }
 
-/** CSV import: read → preview (what will be added / skipped) → confirm → add, with Undo. */
+/** Import from other places: read → detect format and columns → preview (what will be added / skipped) → confirm → add, with Undo.
+ *  For a table (CSV) the person can fix which column is which; the preview updates at once. Nothing is added before the button. */
+const IMPORT_FIELDS = ['date', 'amount', 'income', 'expense', 'type', 'title', 'category', 'account', 'note'];
 function importCsvFile(file) {
   if (file.size > 20 * 1024 * 1024) { toast(t('imp_too_big')); return; }
   const reader = new FileReader();
   reader.onerror = () => toast(t('imp_unreadable'));
   reader.onload = () => {
-    let plan;
+    let plan, rows = null, override = {};
     try {
       const bytes = new Uint8Array(reader.result);
-      plan = looksLikeSqlite(bytes) ? planCashew(sqliteTables(bytes)) : planImport(parseCsv(new TextDecoder('utf-8').decode(bytes)));
+      if (looksLikeSqlite(bytes)) plan = planCashew(sqliteTables(bytes));
+      else { rows = parseCsv(new TextDecoder('utf-8').decode(bytes)); plan = planImport(rows, override); }
     } catch (e) { console.error(e); toast(t('imp_unreadable')); return; }
-    if (plan.problem) { openSheet(t('import_csv'), `<p>${esc(t(plan.problem === 'empty' ? 'imp_empty' : plan.problem === 'notcashew' ? 'imp_not_cashew' : 'imp_columns'))}</p>`); return; }
-    const total = plan.items.length + (plan.ledger ? plan.ledger.length : 0) + (plan.budget ? 1 : 0);
-    const skipText = plan.skipped.length ? `<p class="hint">${esc(t('imp_skipped', { n: num(plan.skipped.length, 0), l: plan.skipped.slice(0, 5).map(s => s.line).join(', ') }))}</p>` : '';
-    const body = openSheet(t('import_csv'), `
-      <p><b>${esc(t('imp_will_add', { n: num(total, 0) }))}</b></p>
+    if (plan.problem && plan.problem !== 'columns') { openSheet(t('import_csv'), `<p>${esc(t(plan.problem === 'empty' ? 'imp_empty' : 'imp_not_cashew'))}</p>`); return; }
+    const body = openSheet(t('import_csv'), '');
+    const draw = () => {
+      const total = plan.items.length + (plan.ledger ? plan.ledger.length : 0) + (plan.budget ? 1 : 0);
+      const skipText = plan.skipped.length ? `<p class="hint">${esc(t('imp_skipped', { n: num(plan.skipped.length, 0), l: plan.skipped.slice(0, 5).map(s => s.line).join(', ') }))}</p>` : '';
+      const mapping = rows ? `<details class="more-opts" ${plan.problem ? 'open' : ''}><summary>${esc(t('imp_columns_title'))}</summary>
+        ${IMPORT_FIELDS.map(f => `<div class="field-row map-row"><label>${esc(t('imp_f_' + f))}</label><select data-map="${f}"><option value="-1">—</option>${plan.header.map((h, i) => `<option value="${i}" ${plan.col[f] === i ? 'selected' : ''}>${esc(String(h).slice(0, 30) || '#' + (i + 1))}</option>`).join('')}</select></div>`).join('')}</details>` : '';
+      body.innerHTML = plan.problem
+        ? `<p>${esc(t('imp_columns'))}</p>${mapping}`
+        : `<p><b>${esc(t('imp_will_add', { n: num(total, 0) }))}</b></p>
       <ul class="plain-list">
         <li>${esc(t('imp_duplicates', { n: num(plan.duplicates, 0) }))}</li>
         ${plan.newAccounts.length ? `<li>${esc(t('imp_new_accounts', { x: plan.newAccounts.join(', ') }))}</li>` : ''}
@@ -272,18 +290,51 @@ function importCsvFile(file) {
         ${plan.budget ? `<li>${esc(t('imp_budget', { x: plan.budget.overall > 0 ? money(plan.budget.overall) : '—', n: num(Object.keys(plan.budget.categories).length, 0) }))}</li>` : ''}
         ${plan.budgetKept ? `<li>${esc(t('imp_budget_kept'))}</li>` : ''}
         ${plan.newCategories.length ? `<li>${esc(t('imp_new_categories', { x: plan.newCategories.map(c => c.name).join(', ') }))}</li>` : ''}
-      </ul>${skipText}<p class="hint">${esc(t('imp_note'))}</p>
-      <div class="form-actions"><button class="btn primary" id="impGo" ${total ? '' : 'disabled'}>${esc(t('imp_go'))}</button></div>`);
-    $('#impGo', body).onclick = () => {
-      const before = JSON.stringify(db);
-      const added = applyImport(plan);
-      closeSheet();
-      if (!saveDb()) { db = normalizeDb(JSON.parse(before)); render(); toast(t('save_failed')); return; }
-      render();
-      toast(t('imp_done', { n: num(added, 0) }), { label: t('undo'), run: () => { db = normalizeDb(JSON.parse(before)); afterChange(t('imp_undone')); } });
+      </ul>${skipText}${mapping}<p class="hint">${esc(t('imp_note'))}</p>
+      <div class="form-actions"><button class="btn primary" id="impGo" ${total ? '' : 'disabled'}>${esc(t('imp_go'))}</button></div>`;
+      $$('[data-map]', body).forEach(sel => sel.onchange = () => { override[sel.dataset.map] = Number(sel.value); plan = planImport(rows, override); draw(); const d = $('details', body); if (d) d.open = true; });
+      const go = $('#impGo', body);
+      if (go) go.onclick = () => {
+        const before = JSON.stringify(db);
+        const added = applyImport(plan);
+        closeSheet();
+        if (!saveDb()) { db = normalizeDb(JSON.parse(before)); render(); toast(t('save_failed')); return; }
+        render();
+        toast(t('imp_done', { n: num(added, 0) }), { label: t('undo'), run: () => { db = normalizeDb(JSON.parse(before)); afterChange(t('imp_undone')); } });
+      };
     };
+    draw();
   };
   reader.readAsArrayBuffer(file);
+}
+
+/** Delete all data: 3 steps so it can never happen by one slip. (1) offer a backup  (2) type DELETE  (3) final red button. */
+function openResetFlow() {
+  const body = openSheet(t('reset'), '');
+  const step1 = () => {
+    body.innerHTML = `<p><b>${esc(t('reset_s1'))}</b></p><p class="hint">${esc(t('reset_s1_hint'))}</p>
+      <div class="form-actions"><button class="btn ghost" id="rsBackup">${ICON.download}${esc(t('backup'))}</button><button class="btn primary" id="rsNext">${esc(t('continue'))}</button></div>`;
+    $('#rsBackup', body).onclick = () => { downloadBackup(); toast(t('reset_backup_started')); };
+    $('#rsNext', body).onclick = step2;
+  };
+  const step2 = () => {
+    body.innerHTML = `<p>${esc(t('reset_s2'))}</p><div class="field"><input id="rsWord" autocomplete="off" autocapitalize="characters" placeholder="DELETE" aria-label="DELETE"></div>
+      <div class="form-actions"><button class="btn ghost" id="rsBack">${esc(t('back'))}</button><button class="btn primary" id="rsNext2" disabled>${esc(t('continue'))}</button></div>`;
+    const inp = $('#rsWord', body), nx = $('#rsNext2', body);
+    inp.addEventListener('input', () => { nx.disabled = inp.value.trim() !== 'DELETE'; });
+    $('#rsBack', body).onclick = step1; nx.onclick = () => { if (inp.value.trim() === 'DELETE') step3(); }; inp.focus();
+  };
+  const step3 = () => {
+    body.innerHTML = `<p><b>${esc(t('reset_s3'))}</b></p><p class="hint">${esc(t('reset_confirm'))}</p>
+      <div class="form-actions"><button class="btn ghost" id="rsCancel">${esc(t('cancel'))}</button><button class="btn primary danger-fill" id="rsGo">${ICON.trash}${esc(t('reset_go'))}</button></div>`;
+    $('#rsCancel', body).onclick = closeSheet;
+    $('#rsGo', body).onclick = () => {
+      const keep = db.settings; db = freshDb();
+      db.settings = Object.assign(db.settings, { lang: keep.lang, theme: keep.theme, motion: keep.motion, pin: keep.pin });   // look and lock stay; everything else goes
+      closeSheet(); afterChange(t('deleted')); location.hash = '#home';
+    };
+  };
+  step1();
 }
 
 /** Monthly statement (or one account's statement) → print dialog, where "Save as PDF" works. */
@@ -402,7 +453,6 @@ async function start() {
   applyTheme();
   window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { applyTheme(); renderChrome(); });
   $('#brandIcon').innerHTML = ICON.leaf;
-  $('#langBtn').insertAdjacentHTML('afterbegin', ICON.globe);
   $$('.bottom-nav [data-icon]').forEach(el => { el.innerHTML = ICON[el.dataset.icon]; });
   $('#fab').innerHTML = ICON.plus;
   if (db.settings.pin) await showLock();

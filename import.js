@@ -64,10 +64,11 @@ function parseImportDate(v) {
 }
 
 /** Turn parsed rows into transactions to add. Nothing is changed in the database here. */
-function planImport(rows) {
-  const res = { items: [], duplicates: 0, skipped: [], newAccounts: [], newCategories: [], problem: '' };
+function planImport(rows, override) {
+  const res = { items: [], duplicates: 0, skipped: [], newAccounts: [], newCategories: [], problem: '', header: rows[0] || [] };
   if (rows.length < 2) { res.problem = 'empty'; return res; }
-  const col = guessColumns(rows[0]);
+  const col = Object.assign(guessColumns(rows[0]), override || {});   // override = columns the person fixed by hand
+  res.col = col;
   if (col.date < 0 || (col.amount < 0 && col.income < 0 && col.expense < 0)) { res.problem = 'columns'; return res; }
   const accIndex = new Map(db.accounts.map(a => [a.name.trim().toLowerCase(), a]));
   const key = (x, accName) => [x.date, x.type, r2(x.amount), String(x.title || '').trim().toLowerCase(), String(accName || '').trim().toLowerCase()].join('|');

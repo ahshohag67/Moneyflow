@@ -16,10 +16,15 @@ function num(n, decimals) {
   return new Intl.NumberFormat(numLocale(), { maximumFractionDigits: decimals ?? 2, minimumFractionDigits: 0 }).format(n || 0);
 }
 
+const HIDE_ROUTE = { home: 'home', accounts: 'accounts', account: 'accounts', more: 'accounts', ledger: 'ledger', person: 'ledger', tx: 'history', reports: 'reports' };
+const placeHidden = p => !!(db.settings.hide && db.settings.hide[p]);
+
 /** Money text. opts.sign adds +/−, opts.hide respects "hide balance". */
 function money(n, opts = {}) {
   const v = Number(n) || 0;
-  if (opts.hide && db.settings.hideBalance) return db.settings.currency + ' ••••';
+  const place = HIDE_ROUTE[(location.hash.slice(1) || 'home').split('/')[0]] || '';
+  // opts.hide = "this is a balance". History / Ledger / Reports hide every amount when their switch is on (unless opts.hide === false).
+  if (opts.hide !== false && placeHidden(place) && (opts.hide || place === 'history' || place === 'ledger' || place === 'reports')) return db.settings.currency + ' ••••';
   const sign = v < 0 ? '−' : (opts.sign && v > 0 ? '+' : '');
   return sign + db.settings.currency + num(Math.abs(v));
 }

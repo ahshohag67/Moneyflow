@@ -120,7 +120,7 @@ function forecastMonthEnd() {
   });
   const spend = Math.round(pace * left);
   const balance = balanceGroups().shown - spend + recurringNet;
-  return { balance, spend, recurringNet, left };
+  return { balance, spend, recurringNet, left, enough: elapsed >= 7 && thisMonth.length >= 3 };   // too little data in the first week → no guess
 }
 
 /** Extra insight lines for a month (Reports). */
