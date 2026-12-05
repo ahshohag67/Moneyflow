@@ -87,94 +87,7 @@
   --mini: rgba(0, 0, 0, .12);
   color-scheme: dark;
 }
-[data-theme="morrow-dark"] {
-  --bg: #171c19;
-  --bg-glow: #2a3a2e;
-  --surface: #202722;
-  --surface-2: #252e28;
-  --line: #354139;
-  --text: #e9e8dc;
-  --muted: #a1aa9e;
-  --faint: #7f887c;
-  --accent: #c4d5a7;
-  --accent-deep: #d9e6c1;
-  --accent-ink: #1f241c;
-  --accent-text: #c4d5a7;
-  --income: #a6d18f;
-  --expense: #e3a08b;
-  --warn: #e3c79e;
-  --danger: #d8897b;
-  --cd: #0d110f;
-  --ch: #2c372f;
-  --mini: rgba(0, 0, 0, .12);
-  color-scheme: dark;
-}
-[data-theme="paper"] {
-  --bg: #f6f1e7;
-  --bg-glow: #e3e9dc;
-  --surface: #fcfaf5;
-  --surface-2: #e3e9dc;
-  --line: #e0d8c8;
-  --text: #2b2d27;
-  --muted: #6c6b60;
-  --faint: #8e8c80;
-  --accent: #64755c;
-  --accent-deep: #566650;
-  --accent-ink: #f7f4eb;
-  --accent-text: #566650;
-  --income: #4c7d37;
-  --expense: #b3553e;
-  --warn: #b0805a;
-  --danger: #b85e51;
-  --cd: #d8cfba;
-  --ch: #fffdf8;
-  --mini: rgba(255, 255, 255, .2);
-  color-scheme: light;
-}
-[data-theme="mist"] {
-  --bg: #eef2f1;
-  --bg-glow: #d9e8e5;
-  --surface: #f7faf9;
-  --surface-2: #d9e8e5;
-  --line: #d3dedc;
-  --text: #1e2a29;
-  --muted: #4a5b59;
-  --faint: #7a8b89;
-  --accent: #5f8f88;
-  --accent-deep: #78a7a0;
-  --accent-ink: #0f1f1d;
-  --accent-text: #3f6e68;
-  --income: #2f7d57;
-  --expense: #b3553e;
-  --warn: #a7791e;
-  --danger: #b85e51;
-  --cd: #c3d3d0;
-  --ch: #fbfefd;
-  --mini: rgba(255, 255, 255, .2);
-  color-scheme: light;
-}
-[data-theme="morrow-light"] {
-  --bg: #f1eee5;
-  --bg-glow: #e0e6d2;
-  --surface: #faf8f1;
-  --surface-2: #e9e6dc;
-  --line: #d8d3c5;
-  --text: #272e28;
-  --muted: #666d63;
-  --faint: #8a9186;
-  --accent: #58754e;
-  --accent-deep: #486340;
-  --accent-ink: #f7f4eb;
-  --accent-text: #58754e;
-  --income: #4c7d37;
-  --expense: #b3553e;
-  --warn: #a4774d;
-  --danger: #b85e51;
-  --cd: #d3cebc;
-  --ch: #fffdf7;
-  --mini: rgba(255, 255, 255, .2);
-  color-scheme: light;
-}
+
 
 /* ---------- the clay recipe (Notebook section 4): every surface uses only these ---------- */
 :root {
@@ -592,7 +505,7 @@ body { transition: background-color .4s ease, color .4s ease; }
 
 /* ---------- theme picker ---------- */
 .set-row.col { flex-direction: column; align-items: stretch; gap: 10px; }
-.theme-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .theme-grid button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: .72rem; }
 .theme-grid button.on { border-color: var(--accent-text); color: var(--text); background: var(--surface-2); }
 .theme-grid .sw { width: 30px; height: 30px; border-radius: 999px; border: 1px solid var(--line); position: relative; overflow: hidden; }

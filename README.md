@@ -39,7 +39,7 @@ Data from the old MoneyFlow (v0.1) is imported automatically on the same site, a
 | `forms.js` | Add / edit forms |
 | `pages.js` | Every screen |
 | `app.js` | Start-up, routing, buttons, backup, PIN lock |
-| `style.css` | ClayFlow design (claymorphism) + all 7 themes |
+| `style.css` | ClayFlow design (claymorphism) + the 3 themes |
 
 
 ## v2.10
@@ -47,4 +47,8 @@ One ledger card per person with a small Dilam/Nilam sheet; account types (Card, 
 
 
 ## v2.11
-ClayFlow design from the Design Notebook: soft raised/sunken clay look on every screen. Sepia (default) and Night are the Notebook themes; Black, Morrow Dark, Paper, Mist and Morrow Light keep their own colours with the same design. The top header bar is gone (each screen starts with its big title); theme is changed in Settings.
+ClayFlow design from the Design Notebook: soft raised/sunken clay look on every screen. Sepia (default) and Night are the Notebook themes; Black keeps its own colours with the same design. The top header bar is gone (each screen starts with its big title); theme is changed in Settings.
+
+
+## v2.12
+Themes: only Sepia, Night and Black are kept (older saved themes move to the nearest one). Clearer names: Transactions, Dena-Paona, Goals, Savings rate, Net dues, Adjust balance, New account / New recurring; BN: ক্যাশ (not নগদ), বকেয়া, অবশিষ্ট, ক্যাটাগরি everywhere. The Categories screen shows "Quick add" again (it was hidden by a duplicate text key). Tuition and Salami income categories say what they are; some suggested categories got their own icons.

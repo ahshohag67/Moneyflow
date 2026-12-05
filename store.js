@@ -34,22 +34,22 @@ const DEFAULT_EXPENSE = [
 ];
 const DEFAULT_INCOME = [
   ['salary', 'Salary', 'বেতন', '💼'], ['freelancing', 'Freelancing', 'ফ্রিল্যান্সিং', '💻'],
-  ['business', 'Business', 'ব্যবসা', '🏪'], ['tuition', 'Tuition', 'টিউশনি', '🧑‍🏫'],
+  ['business', 'Business', 'ব্যবসা', '🏪'], ['tuition', 'Tuition (teaching)', 'টিউশনি (পড়িয়ে আয়)', '🧑‍🏫'],
   ['allowance', 'Allowance', 'হাতখরচ', '🎒'], ['gift', 'Gift', 'উপহার', '🎁'],
   ['refund', 'Refund', 'রিফান্ড', '↩️'], ['other_income', 'Other income', 'অন্যান্য আয়', '✨']
 ];
 
 // Extra categories the person can add with one tap: [id, English, Bangla, icon]
 const SUGGESTED_EXPENSE = [
-  ['bazar', 'Groceries', 'বাজার', '🛒'], ['tea_snacks', 'Tea & Snacks', 'চা-নাস্তা', '☕'], ['electricity', 'Electricity', 'বিদ্যুৎ বিল', '💡'], ['gas', 'Gas', 'গ্যাস', '🔥'], ['water', 'Water', 'পানি', '🚰'],
-  ['internet', 'Internet', 'ইন্টারনেট', '🌐'], ['medicine', 'Medicine', 'ওষুধ', '💊'], ['doctor', 'Doctor', 'ডাক্তার', '🩺'], ['clothes', 'Clothes', 'পোশাক', '👕'], ['haircut', 'Haircut / Salon', 'সেলুন', '💈'],
-  ['donation', 'Donation / Zakat', 'দান / যাকাত', '🤲'], ['insurance', 'Insurance', 'বিমা', '🛡️'], ['loan_emi', 'Loan EMI', 'ঋণের কিস্তি', '🏦'], ['tax', 'Tax', 'কর', '🧾'], ['fuel', 'Fuel', 'জ্বালানি', '⛽'],
+  ['bazar', 'Groceries', 'বাজার', '🛒'], ['tea_snacks', 'Tea & Snacks', 'চা-নাস্তা', '☕'], ['electricity', 'Electricity', 'বিদ্যুৎ বিল', '⚡'], ['gas', 'Gas', 'গ্যাস', '🔥'], ['water', 'Water', 'পানি', '🚰'],
+  ['internet', 'Internet', 'ইন্টারনেট', '🌐'], ['medicine', 'Medicine', 'ওষুধ', '🩹'], ['doctor', 'Doctor', 'ডাক্তার', '🩺'], ['clothes', 'Clothes', 'পোশাক', '👕'], ['haircut', 'Haircut / Salon', 'সেলুন', '💈'],
+  ['donation', 'Donation / Zakat', 'দান / যাকাত', '🤲'], ['insurance', 'Insurance', 'বিমা', '🛡️'], ['loan_emi', 'Loan EMI', 'ঋণের কিস্তি', '🏦'], ['tax', 'Tax', 'কর', '📑'], ['fuel', 'Fuel', 'জ্বালানি', '⛽'],
   ['home_items', 'Home items', 'ঘরের জিনিস', '🪑'], ['electronics', 'Electronics', 'ইলেকট্রনিক্স', '🔌'], ['gym', 'Gym', 'জিম', '🏋️'], ['books', 'Books', 'বই', '📖'], ['software', 'Software', 'সফটওয়্যার', '💾'],
-  ['biz_expense', 'Business expense', 'ব্যবসার খরচ', '🏪'], ['investment', 'Investment', 'বিনিয়োগ', '📈'], ['crypto_buy', 'Crypto', 'ক্রিপ্টো', '🪙']
+  ['biz_expense', 'Business expense', 'ব্যবসার খরচ', '🧰'], ['investment', 'Investment', 'বিনিয়োগ', '📈'], ['crypto_buy', 'Crypto', 'ক্রিপ্টো', '🪙']
 ];
 const SUGGESTED_INCOME = [
-  ['bonus', 'Bonus', 'বোনাস', '🎉'], ['commission', 'Commission', 'কমিশন', '🤝'], ['rent_income', 'Rent received', 'ভাড়া আয়', '🏠'], ['cashback', 'Cashback', 'ক্যাশব্যাক', '💸'],
-  ['interest', 'Interest', 'সুদ / মুনাফা', '🏦'], ['salami', 'Salami', 'সালামি', '🧧'], ['dividend', 'Dividend', 'লভ্যাংশ', '📊']
+  ['bonus', 'Bonus', 'বোনাস', '🎉'], ['commission', 'Commission', 'কমিশন', '🤝'], ['rent_income', 'Rent received', 'ভাড়া আয়', '🔑'], ['cashback', 'Cashback', 'ক্যাশব্যাক', '💸'],
+  ['interest', 'Interest', 'সুদ / মুনাফা', '💹'], ['salami', 'Salami (Eid gift)', 'সালামি', '🧧'], ['dividend', 'Dividend', 'লভ্যাংশ', '📊']
 ];
 
 function uid() {
@@ -89,10 +89,9 @@ const safeCurrency = c => String(c == null ? '' : c).replace(/[<>&"'`\\]/g, '').
 /* Themes (colors live in style.css). kind is used for the sun/moon button and the browser bar color. */
 const THEMES = {
   sepia: { kind: 'light', bg: '#efe5d3', ac: '#85704f' }, night: { kind: 'dark', bg: '#1b1b1a', ac: '#d8d1c0' },
-  black: { kind: 'dark', bg: '#000000', ac: '#b3c5a2' }, 'morrow-dark': { kind: 'dark', bg: '#171c19', ac: '#c4d5a7' },
-  paper: { kind: 'light', bg: '#f6f1e7', ac: '#64755c' }, mist: { kind: 'light', bg: '#eef2f1', ac: '#5f8f88' }, 'morrow-light': { kind: 'light', bg: '#f1eee5', ac: '#58754e' }
+  black: { kind: 'dark', bg: '#000000', ac: '#b3c5a2' }
 };
-const THEME_OPPOSITE = { sepia: 'night', night: 'sepia', black: 'sepia', 'morrow-dark': 'morrow-light', paper: 'night', mist: 'night', 'morrow-light': 'morrow-dark' };
+const THEME_OPPOSITE = { sepia: 'night', night: 'sepia', black: 'sepia' };
 
 let loadProblem = null; // set when saved data was damaged: {raw, key}
 let saveFailed = false;
@@ -162,15 +161,22 @@ function normalizeDb(data) {
   out.settings.hide = {}; HIDE_PLACES.forEach(k => { out.settings.hide[k] = k in hh ? hh[k] === true : oldHide; });
   delete out.settings.hideBalance; delete out.settings.hideMfs;
   out.accounts.forEach(a => { if (a && typeof a === 'object') { a.hideHome = a.hideHome === true || (oldMfs && MOBILE_TYPES.includes(a.type)); if (!ACCOUNT_TYPES.includes(a.type)) a.type = 'other'; } });
-  const oldTheme = { dark: 'night', light: 'sepia' };
+  const sysDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  // old themes (two-theme app, System, and the five removed in v2.12) move to the nearest of Sepia / Night / Black
+  const oldTheme = { dark: 'night', light: 'sepia', system: sysDark ? 'night' : 'sepia', 'morrow-dark': 'night', paper: 'sepia', mist: 'sepia', 'morrow-light': 'sepia' };
   if (oldTheme[out.settings.theme]) out.settings.theme = oldTheme[out.settings.theme];                  // old two-theme app
-  if (out.settings.theme !== 'system' && !THEMES[out.settings.theme]) out.settings.theme = 'system';
+  if (!THEMES[out.settings.theme]) out.settings.theme = 'sepia';
   out.settings.motion = out.settings.motion === 'off' ? 'off' : 'on';
   out.transactions.forEach(x => { if (x && typeof x === 'object' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(x.time || ''))) delete x.time; });
   out.people.forEach(p => { if (p && typeof p === 'object' && !['high', 'normal', 'low'].includes(p.priority)) p.priority = 'normal'; });
   mergeDuplicatePeople(out);
   out.accounts.forEach((a, i) => { if (a && typeof a === 'object') { a.color = safeColor(a.color, COLORS[i % COLORS.length]); a.opening = Number.isFinite(Number(a.opening)) ? Number(a.opening) : 0; } });
   out.categories.forEach((c, i) => { if (c && typeof c === 'object') { c.color = safeColor(c.color, COLORS[i % COLORS.length]); c.icon = safeIcon(c.icon, '📦'); } });
+  out.categories.forEach(c => {           // clearer names for two income categories (only if still the old default text)
+    if (!c || c.kind !== 'income') return;
+    if (c.name === 'Tuition' && c.nameBn === 'টিউশনি') { c.name = 'Tuition (teaching)'; c.nameBn = 'টিউশনি (পড়িয়ে আয়)'; }
+    if (c.name === 'Salami' && c.nameBn === 'সালামি') c.name = 'Salami (Eid gift)';
+  });
   out.goals.forEach((g, i) => { if (g && typeof g === 'object') g.color = safeColor(g.color, COLORS[i % COLORS.length]); });
   // a transfer charge can never be negative (that would create money)
   out.transactions.forEach(x => { if (x && x.type === 'transfer' && !(Number(x.fee) >= 0)) x.fee = 0; });

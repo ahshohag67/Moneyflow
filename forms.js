@@ -122,7 +122,7 @@ function openTxForm(existing, preset) {
     radio.closest('.chip-opt').scrollIntoView({ block: 'nearest' });
     if (s.accountId) { const acc = $(`input[name="accountId"][value="${esc(s.accountId)}"]`, form); if (acc) acc.checked = true; }
     const c = getCategory(s.categoryId);
-    note.textContent = '✨ ' + t('suggested') + ': ' + c.icon + ' ' + catName(c);
+    note.textContent = '✨ ' + t('auto_picked') + ': ' + c.icon + ' ' + catName(c);
     note.hidden = false;
   }
   form.addEventListener('input', e => { if (e.target.name === 'title') applySuggestion(); });

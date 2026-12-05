@@ -10,7 +10,7 @@ const ui = {
 
 function pageHead(title, eyebrow, backTo, action) {
   return `<div class="page-head">
-    ${backTo ? `<a class="icon-btn back" href="#${esc(backTo)}" aria-label="back">${ICON.back}</a>` : ''}
+    ${backTo ? `<a class="icon-btn back" href="#${esc(backTo)}" aria-label="${esc(t('back'))}">${ICON.back}</a>` : ''}
     <h1>${esc(title)}</h1>
     ${action || (eyebrow ? `<span class="eyebrow">${esc(eyebrow)}</span>` : '')}
   </div>`;
@@ -570,7 +570,7 @@ function suggestedCats(kind) {
   const have = new Set(); db.categories.forEach(c => { have.add(nameKey(c.name)); have.add(nameKey(c.nameBn)); });
   const left = (kind === 'expense' ? SUGGESTED_EXPENSE : SUGGESTED_INCOME).map((x, i) => [x, i]).filter(([x]) => !have.has(nameKey(x[1])) && !have.has(nameKey(x[2])));
   if (!left.length) return '';
-  return `<div class="suggest-row"><small class="muted">${t('suggested')}</small><div class="chips wrap">${left.map(([x, i]) => `<button class="chip" data-cat-suggest="${kind}:${i}">${x[3]} ${esc(LANG === 'bn' ? x[2] : x[1])}</button>`).join('')}</div></div>`;
+  return `<div class="suggest-row"><small class="muted">${t('quick_add')}</small><div class="chips wrap">${left.map(([x, i]) => `<button class="chip" data-cat-suggest="${kind}:${i}">${x[3]} ${esc(LANG === 'bn' ? x[2] : x[1])}</button>`).join('')}</div></div>`;
 }
 
 function renderCategories() {
@@ -592,7 +592,7 @@ function renderSettings() {
   ${pageHead(t('settings'), '', 'more')}
   <div class="card settings">
     <div class="set-row"><span>${ICON.globe}${t('language')}</span>${seg('lang', [['bn', 'বাংলা'], ['en', 'English']])}</div>
-    <div class="set-row col"><span>${ICON.sun}${t('theme')}</span><div class="theme-grid" data-setting="theme">${[['system', null]].concat(Object.keys(THEMES).map(k => [k, THEMES[k]])).map(([k, th]) => `<button data-value="${esc(k)}" class="${s.theme === k ? 'on' : ''}"><i class="sw" style="background:${th ? th.bg : 'linear-gradient(135deg,#efe5d3 50%,#1b1b1a 50%)'};--sw-ac:${th ? th.ac : '#85704f'}"></i>${esc(t('th_' + k))}</button>`).join('')}</div></div>
+    <div class="set-row col"><span>${ICON.sun}${t('theme')}</span><div class="theme-grid" data-setting="theme">${Object.keys(THEMES).map(k => [k, THEMES[k]]).map(([k, th]) => `<button data-value="${esc(k)}" class="${s.theme === k ? 'on' : ''}"><i class="sw" style="background:${th ? th.bg : 'linear-gradient(135deg,#efe5d3 50%,#1b1b1a 50%)'};--sw-ac:${th ? th.ac : '#85704f'}"></i>${esc(t('th_' + k))}</button>`).join('')}</div></div>
     <div class="set-row"><span>${t('motion')}</span>${seg('motion', [['on', t('on')], ['off', t('off')]])}</div>
     <div class="set-row"><span>৳ ${t('digits')}</span>${seg('digits', [['latin', t('digits_latin')], ['bn', t('digits_bn')]])}</div>
     <div class="set-row"><span>${ICON.cal}${t('week_start')}</span>${seg('weekStart', [[6, t('sat')], [0, t('sun')], [1, t('mon')]])}</div>

@@ -61,7 +61,7 @@ function renderChrome() {
 function effectiveTheme() {
   const th = db.settings.theme;
   if (THEMES[th]) return th;
-  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'sepia' : 'night';   // "system"
+  return 'sepia';
 }
 
 function applyTheme() {

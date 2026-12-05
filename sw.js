@@ -1,5 +1,5 @@
 /* MoneyFlow service worker — keeps the app working offline */
-const VERSION = 'v2.11.0';
+const VERSION = 'v2.12.0';
 const CACHE = 'moneyflow-app-' + VERSION;        // app files: replaced on every new version
 const FONTS = 'moneyflow-fonts-v1';              // fonts: kept across versions so Bangla text still works offline
 const ASSETS = ['./', './index.html', './style.css', './i18n.js', './store.js', './ui.js', './smart.js', './import.js', './cashew.js', './forms.js', './pages.js', './app.js', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
